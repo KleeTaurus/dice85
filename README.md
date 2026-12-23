@@ -37,9 +37,13 @@ Backing up many secrets is error-prone. Backing up one strong physical entropy s
 
 | File | Purpose |
 | --- | --- |
-| `main.py` | CLI tool: dice parsing, BIP32/secp256k1, BIP85 derivation, all application outputs, and `--self-test` |
-| `english.txt` | BIP39 English wordlist (2048 words), required only for English BIP39 mnemonic output (app `39'`, language `0'`) |
+| `main.py` | CLI tool: dice parsing, BIP32/BIP85 derivation, application outputs, and `--self-test` |
+| `english.txt` | BIP39 English wordlist (2048 words), required only for English BIP39 mnemonic output (app `39'`, language `0'`); sourced from [Bitcoin BIPs, BIP-0039](https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt), whose specification is MIT-licensed |
 | `LICENSE` | MIT license |
+| `tests/test_main.py` | Standard-library regression tests |
+| `.github/workflows/tests.yml` | Python compatibility and self-test CI |
+| `SECURITY.md` | Security limitations and private reporting guidance |
+| `CONTRIBUTING.md` | Local test and contribution guidance |
 
 ## Requirements
 
@@ -55,6 +59,7 @@ python3 main.py
 On startup the tool prints the usage guide and the standard BIP85 derivation path reference. Then:
 
 1. At `Dice results >`, type your full dice sequence, e.g. `6 3 1 5 2 4 ...` (use at least 50 rolls for ≥128 bits of entropy: `6^50 ≈ 129.2 bits`).
+   Dice input is hidden by default. To make it visible while typing and in the result summary, start with `python3 main.py --show-dice`.
 2. Check the reported checksum against your backup record.
 3. At `Derivation path >`, enter a BIP85 path and get the derived output.
 4. Enter another path to reuse the same dice entropy.
@@ -112,13 +117,21 @@ m/83696968'/128002'/1'/1'        Nostr identity 1, account 1 (nsec)
 
 ## Verification
 
-Run the built-in self-test (checks BIP85 derivation and all supported app outputs against official BIP85 spec test vectors):
+Run the built-in self-test (checks BIP85 derivation and application outputs against published vectors where available):
 
 ```bash
 python3 main.py --self-test
 ```
 
-Expected result: all checks pass, including BIP39 (12/18/24), HD-Seed WIF, XPRV, HEX, Base64/Base85 passwords, Dice (BIP85-DRNG-SHAKE256), and Nostr `nsec` vectors.
+Expected result: all included checks pass. Current application cases cover BIP39 (12/18/24), HD-Seed WIF, XPRV, HEX, Base64/Base85 passwords, Dice (BIP85-DRNG-SHAKE256), and Nostr `nsec`.
+
+Run the local regression suite with:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+GitHub Actions runs both commands on Python 3.8, 3.11, and 3.15.
 
 The self-test verifies the **BIP85 layer** (given a BIP32 root key). The dice-to-master-seed step is intentionally local to this tool (`SHA256("bip85/" + dice_string)`), so it is not covered by BIP85 test vectors.
 
@@ -134,9 +147,13 @@ The self-test verifies the **BIP85 layer** (given a BIP32 root key). The dice-to
 - Use genuine dice rolls and record them in exact order; order is entropy.
 - Use at least 50 six-sided rolls for ~129 bits of entropy. The tool warns below 128 bits but does not block you.
 - The 8-hex checksum is a transcription/error-detection aid, not cryptographic authentication.
-- Run on an offline machine for real secrets. Do not type secrets into untrusted systems.
+- Dice entry is hidden by default; `--show-dice` disables this protection and displays the raw dice sequence. Derived secrets are always printed so they can be used; protect the terminal and its output.
+- Hidden terminal input does not protect against a compromised operating system, terminal, keylogger, screen recording, clipboard, or other local observer. If the terminal cannot disable echo, the program exits without reading dice; restart with `--show-dice` only if visible input is acceptable.
+- Run on an offline, trusted machine for real secrets. Do not type secrets into untrusted systems.
 - Do not commit dice strings, derived mnemonics, private keys, or passwords to git or cloud storage.
 - Verify before funding: run `python3 main.py --self-test`, then independently confirm a derived value with another trusted BIP85 implementation when possible.
+- The current derivation and output paths do not perform secp256k1 curve-point calculations; Nostr `nsec` is encoded directly from a validated private scalar. The project has not received an independent security audit and does not claim side-channel resistance. Do not rely on it in high-threat environments or as a substitute for an audited wallet.
+- See [SECURITY.md](SECURITY.md) for the threat model, limitations, and responsible vulnerability reporting.
 
 ## Backup rule
 
@@ -150,4 +167,4 @@ Losing any of these makes recovery harder or impossible.
 
 ## License
 
-MIT. See [`LICENSE`](LICENSE).
+The project is MIT-licensed; see [`LICENSE`](LICENSE). The bundled BIP39 English wordlist is sourced from the MIT-licensed BIP-0039 specification; see its [source](https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt).

@@ -22,12 +22,14 @@ Output:
 Usage:
     python3 main.py
 """
+import argparse
 import base64
+import getpass
 import hashlib
 import hmac
 import math
 import os
-import sys
+import warnings
 
 # ======================== Constants ========================
 PURPOSE = 83696968                      # ASCII "SEED"
@@ -75,6 +77,7 @@ APPS = {
 PATH_REFERENCE = [
     "  HOW TO USE",
     "    Enter raw 6-sided dice results once (digits 1-6), then a derivation path.",
+    "    Dice input and raw dice results are hidden by default; use --show-dice to display them.",
     "    Dice entropy stays cached for this session: just enter another path to",
     "    derive more outputs without retyping the dice. At the path prompt:",
     "      'new'  -> clear and enter different dice entropy (master entropy)",
@@ -280,7 +283,7 @@ def parse_path(text):
     for x in parts:
         hard = x.endswith("'") or x.endswith("h")
         body = x[:-1] if hard else x
-        if not body.isdigit():
+        if not body.isascii() or not body.isdigit():
             raise B85Error(f"Level '{x}' is not a valid number")
         v = int(body)
         if v >= 2 ** 31:
@@ -331,7 +334,12 @@ def bip85_derive(k, c, nums):
         data = b"\x00" + k.to_bytes(32, "big") + be32(i + 2 ** 31)   # hardened derivation
         I = hmac512(c, data)
         il, ir = I[:32], I[32:]
-        k = (int.from_bytes(il, "big") + int.from_bytes(data[1:33], "big")) % N
+        il_int = int.from_bytes(il, "big")
+        if il_int >= N:
+            raise B85Error("Invalid BIP32 child (left HMAC half is out of range); try a different index")
+        k = (il_int + k) % N
+        if k == 0:
+            raise B85Error("Invalid BIP32 child (derived private key is zero); try a different index")
         c = ir
     return hmac512(HMAC_KEY, k.to_bytes(32, "big"))                  # 64 bytes of entropy
 
@@ -491,8 +499,28 @@ def print_path_reference():
     print("═" * W)
 
 
-def main():
+def read_dice_input(show_dice):
+    prompt = "\n  Dice results > "
+    if show_dice:
+        return input(prompt)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        try:
+            return getpass.getpass(prompt)
+        except getpass.GetPassWarning as e:
+            raise B85Error(
+                "This terminal cannot hide input; exiting without reading dice. "
+                "Restart with --show-dice only if visible input is acceptable"
+            ) from e
+
+
+def main(show_dice=False):
     title("BIP85 · Raw Dice Entropy → SHA256 Master Seed → Deterministic Derivation")
+    if show_dice:
+        print("  Dice input and raw dice results will be visible (--show-dice).")
+    else:
+        print("  Dice input and raw dice results are hidden; derived secrets remain visible.")
     print("  Enter dice results once, then derive as many paths as you like in this session.")
     print_path_reference()
 
@@ -501,9 +529,12 @@ def main():
     while True:
         if dice is None:
             try:
-                raw_dice = input("\n  Dice results > ").strip()
+                raw_dice = read_dice_input(show_dice).strip()
             except (KeyboardInterrupt, EOFError):
                 raise
+            except B85Error as e:
+                print(f"  [Input error] {e}")
+                return
             if raw_dice.lower() in ("q", "quit", "exit"):
                 return
             if raw_dice.lower() in ("help", "?", "h"):
@@ -553,7 +584,7 @@ def main():
         strength = "" if bits >= 128 else "   ⚠ Below 128 bit: roll at least 50 times for >= 128-bit entropy"
 
         title("Derivation Result")
-        row("1 Raw entropy", dice)
+        row("1 Raw entropy", dice if show_dice else f"<hidden: {len(dice)} rolls>")
         row("  Entropy space", f"6^{len(dice)} ≈ {bits:.1f} bit{strength}")
         row("2 Checksum", f"{chk}   = SHA256(raw dice string)[0:4]")
         row("3 Derivation path", path)
@@ -668,11 +699,35 @@ def _self_test():
     print("\nAll BIP85 spec vector checks passed.")
 
 
+def _parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Derive deterministic BIP85 outputs from physical 6-sided dice."
+    )
+    parser.add_argument(
+        "--self-test",
+        action="store_true",
+        help="verify the built-in official BIP85 test vectors and exit",
+    )
+    parser.add_argument(
+        "--show-dice",
+        action="store_true",
+        help="show dice while entering them and print the raw dice string in results",
+    )
+    parser.add_argument(
+        "command",
+        nargs="?",
+        choices=("self-test", "test"),
+        help=argparse.SUPPRESS,
+    )
+    return parser.parse_args(argv)
+
+
 if __name__ == "__main__":
     try:
-        if len(sys.argv) > 1 and sys.argv[1] in ("--self-test", "self-test", "test"):
+        args = _parse_args()
+        if args.self_test or args.command:
             _self_test()
         else:
-            main()
+            main(show_dice=args.show_dice)
     except (KeyboardInterrupt, EOFError):
         print("\nExited.")
