@@ -1,12 +1,14 @@
-# bip85-dice
+# dice85
 
-Turn physical 6-sided dice rolls into deterministic, reusable entropy for all standard [BIP85](https://github.com/bitcoin/bips/blob/master/bip-0085.mediawiki) applications. Pure Python standard library, zero third-party dependencies.
+Turn physical 6-sided dice rolls into deterministic, reusable entropy for standard [BIP85](https://github.com/bitcoin/bips/blob/master/bip-0085.mediawiki) applications.
+
+Pure Python standard library, **no third-party dependencies**. Designed for offline use.
 
 ```
-Raw dice entropy (1..6 digits)
+Raw dice entropy (digits 1..6)
         │
-        ▼  SHA256("bip85/" + dice_string)
-Master seed
+        ▼  SHA256("bip85/" + dice_string)           (local convention, not part of BIP85)
+Master seed (32 bytes)
         │
         ▼  HMAC-SHA512("Bitcoin seed", seed)
 BIP32 master key + chain code
@@ -15,85 +17,87 @@ BIP32 master key + chain code
 Child private key
         │
         ▼  HMAC-SHA512("bip-entropy-from-k", child_key)
-64 bytes of deterministic entropy → BIP39 / WIF / XPRV / HEX / passwords / dice / RSA seed / Nostr
+64 bytes of deterministic entropy → BIP39 / WIF / XPRV / HEX / passwords / dice / RSA-DRNG / Nostr nsec
 ```
+
+## Why
+
+Backing up many secrets is error-prone. Backing up one strong physical entropy source is simpler: roll physical dice once, record the roll string safely, and deterministically derive child secrets as needed with BIP85 paths. The same dice + same path always produces the same result.
 
 ## Features
 
 - **Physical entropy source**: enter your dice results once (spaces and commas are ignored; only digits `1`–`6` are accepted).
-- **Dice checksum**: displays the first 8 hex characters of `SHA256(raw dice string)` so you can detect transcription errors before deriving. The checksum is independent of the derivation path, so it acts as a fingerprint of your master entropy.
-- **Session caching**: enter the dice entropy once and derive as many paths as you like without retyping it. Type `new` to switch to different dice entropy.
-- **Built-in path guide**: the full standard BIP85 path reference, usage instructions, and examples are printed on startup (or on demand with `help`).
-- **English console interface** with all error messages in English.
-- **No dependencies**: only Python's standard library; BIP39 English wordlist is included as `english.txt`.
+- **Dice checksum**: displays the first 8 hex characters of `SHA256(raw dice string)` so you can detect transcription errors before deriving. The checksum is independent of the derivation path, so it fingerprints your master dice input.
+- **Session caching**: enter dice entropy once and derive as many paths as you like without retyping it. Type `new` to switch to different dice entropy.
+- **Built-in path guide**: the full standard BIP85 path reference and examples are printed on startup (or on demand with `help`).
+- **Spec-checked BIP85 outputs**: includes a built-in self-test against official BIP85 test vectors.
+- **No dependencies**: only Python's standard library. The BIP39 English wordlist is included as `english.txt`.
 
 ## Files
 
 | File | Purpose |
 | --- | --- |
-| `bip85.py` | CLI tool implementing the entropy pipeline, BIP32/secp256k1, Base58Check, and all application outputs |
-| `english.txt` | BIP39 English wordlist (2048 words, one per line), required for app `39'` |
+| `main.py` | CLI tool: dice parsing, BIP32/secp256k1, BIP85 derivation, all application outputs, and `--self-test` |
+| `english.txt` | BIP39 English wordlist (2048 words), required only for English BIP39 mnemonic output (app `39'`, language `0'`) |
+| `LICENSE` | MIT license |
 
 ## Requirements
 
-- Python 3.8 or newer
-- `english.txt` in the same directory as `bip85.py` (only needed for BIP39 mnemonic output)
+- Python 3.8+ (uses `hashlib.shake_256` for BIP85-DRNG-SHAKE256 / Dice app)
+- `english.txt` in the same directory as `main.py` for BIP39 English mnemonics
 
 ## Quick start
 
 ```bash
-python3 bip85.py
+python3 main.py
 ```
 
-On startup the tool prints the usage guide and the complete table of standard BIP85 derivation paths with examples. Then:
+On startup the tool prints the usage guide and the standard BIP85 derivation path reference. Then:
 
-1. At `Dice results >`, type your full dice sequence once, e.g. `6 3 1 5 2 4 ...` (use at least 50 rolls for ≥128 bits of entropy: `6^50 ≈ 129.2 bit`).
+1. At `Dice results >`, type your full dice sequence, e.g. `6 3 1 5 2 4 ...` (use at least 50 rolls for ≥128 bits of entropy: `6^50 ≈ 129.2 bits`).
 2. Check the reported checksum against your backup record.
 3. At `Derivation path >`, enter a BIP85 path and get the derived output.
 4. Enter another path to reuse the same dice entropy.
 
-**Commands (accepted at either prompt):**
+Commands (at either prompt):
 
 | Command | Action |
 | --- | --- |
 | `help`, `?`, `h` | Print the full path reference again |
-| `new`, `reset`, `dice`, `d`, `r` | Clear cached dice entropy (at the path prompt) and enter new dice |
+| `new`, `reset`, `dice`, `d`, `r` | Clear cached dice entropy and enter new dice (at the path prompt) |
 | `q`, `quit`, `exit` | Quit |
 
-Example session (illustrative dice string only — **never reuse it for real secrets**):
+Example session (illustrative values only — **never reuse for real secrets**):
 
-```
-  Dice results > 6 3 1 5 2 4 2 6 1 4 5 3 ...   (full roll sequence)
-  Dice entropy loaded: <N> rolls, checksum <8 hex chars>
-  [Cached dice: <N> rolls, checksum <8 hex chars>; 'new' to change, 'q' to quit]
+```text
+  Dice results > 1 2 3 4 5 6 ... (50+ rolls)
+  Dice entropy loaded: 50 rolls, checksum a1b2c3d4
   Derivation path > m/83696968'/39'/0'/24'/0'
   ...
-  Derivation path > m/83696968'/39'/0'/12'/1'
-  ...
+  4 BIP39 Mnemonic
+     <24 words>
   Derivation path > q
 ```
 
-> **Backup rule:** record the complete dice string, the full derivation path, and the checksum. All three are required to reproduce a derived secret.
-
 ## Standard BIP85 derivation paths
 
-All levels must be hardened (`'` or `h`); purpose is `83696968'` (`SEED`). Change the final `{index}'` to derive independent outputs from the same dice entropy.
+All levels must be hardened (`'` or `h`); the purpose is `83696968'` (`SEED`). Change the final index to derive independent outputs from the same dice entropy.
 
-| App | Name | Path format | Constraints |
+| App | Name | Path format | Constraints / notes |
 | --- | --- | --- | --- |
-| `39'` | BIP39 Mnemonic | `m/83696968'/39'/{lang}'/{words}'/{index}'` | `lang` 0–9 (0 = English), `words` ∈ {12, 15, 18, 21, 24} |
-| `2'` | HD-Seed WIF | `m/83696968'/2'/{index}'` | Compressed WIF from the first 32 bytes |
-| `32'` | BIP32 XPRV | `m/83696968'/32'/{index}'` | Depth, parent fingerprint, and child number set to 0 |
+| `39'` | BIP39 Mnemonic | `m/83696968'/39'/{lang}'/{words}'/{index}'` | `lang` 0–9 (0 = English), `words` ∈ {12,15,18,21,24} |
+| `2'` | HD-Seed WIF | `m/83696968'/2'/{index}'` | Compressed WIF from first 32 bytes of entropy |
+| `32'` | BIP32 XPRV | `m/83696968'/32'/{index}'` | BIP85 order: first 32 bytes = chain code, last 32 bytes = private key; depth/parent/child = 0 |
 | `128169'` | Raw HEX Entropy | `m/83696968'/128169'/{num_bytes}'/{index}'` | `16 <= num_bytes <= 64` |
 | `707764'` | Base64 Password | `m/83696968'/707764'/{pwd_len}'/{index}'` | `20 <= pwd_len <= 86` |
 | `707785'` | Base85 Password | `m/83696968'/707785'/{pwd_len}'/{index}'` | `10 <= pwd_len <= 80` |
-| `89101'` | Dice Rolls | `m/83696968'/89101'/{sides}'/{rolls}'/{index}'` | `2 <= sides <= 2^32-1`, `1 <= rolls <= 2^32-1` |
-| `828365'` | RSA / GPG DRNG | `m/83696968'/828365'/{key_bits}'/{key_index}'` | GPG subkeys append `/{sub_key}'` (0 = encryption, 1 = authentication, 2 = signature) |
-| `128002'` | Nostr Key | `m/83696968'/128002'/{identity}'/{account_index}'` | `identity >= 1'`, `account_index >= 1'` (`0'` reserved) |
+| `89101'` | Dice Rolls | `m/83696968'/89101'/{sides}'/{rolls}'/{index}'` | `2 <= sides <= 2^32-1`, `1 <= rolls <= 2^32-1`; 0-indexed; uses BIP85-DRNG-SHAKE256 |
+| `828365'` | RSA / GPG DRNG | `m/83696968'/828365'/{key_bits}'/{key_index}'` | Outputs the 64-byte DRNG seed (hex). GPG subkeys: append `/{sub_key}'` (0=encryption, 1=authentication, 2=signature). Full RSA/GPG key generation must expand the seed with BIP85-DRNG-SHAKE256. |
+| `128002'` | Nostr Key | `m/83696968'/128002'/{identity}'/{account_index}'` | `identity >= 1'`, `account_index >= 1'` (`0'` reserved per spec); output is NIP-19 `nsec` (Bech32) |
 
-Example paths:
+Examples:
 
-```
+```text
 m/83696968'/39'/0'/24'/0'        24 English BIP39 words (index 0)
 m/83696968'/39'/0'/12'/1'        12 English BIP39 words (index 1)
 m/83696968'/2'/0'                HD-Seed WIF
@@ -101,34 +105,49 @@ m/83696968'/32'/0'               BIP32 XPRV
 m/83696968'/128169'/32'/0'       32 bytes of raw HEX entropy
 m/83696968'/707764'/20'/0'       20-character Base64 password
 m/83696968'/707785'/20'/0'       20-character Base85 password
-m/83696968'/89101'/6'/10'/0'     10 rolls of a 6-sided die
+m/83696968'/89101'/6'/10'/0'     10 rolls of a 6-sided die (0-indexed)
 m/83696968'/828365'/2048'/0'     DRNG seed for a 2048-bit RSA key
-m/83696968'/128002'/1'/1'        Nostr identity 1, account 1
+m/83696968'/128002'/1'/1'        Nostr identity 1, account 1 (nsec)
 ```
 
-## Verification against BIP85 test vectors
+## Verification
 
-With the same BIP32 root key, the derived entropy and outputs for `39'` (BIP39), `2'` (WIF), `128169'` (HEX), `707764'` (Base64 password), and `707785'` (Base85 password) match the official BIP85 test vectors.
+Run the built-in self-test (checks BIP85 derivation and all supported app outputs against official BIP85 spec test vectors):
 
-## Known differences from the BIP85 specification
+```bash
+python3 main.py --self-test
+```
 
-This is a personal dice-entropy tool, not a certified BIP85 implementation. Be aware of the following before using outputs to protect real funds:
+Expected result: all checks pass, including BIP39 (12/18/24), HD-Seed WIF, XPRV, HEX, Base64/Base85 passwords, Dice (BIP85-DRNG-SHAKE256), and Nostr `nsec` vectors.
 
-1. **Dice → root key**: BIP85 starts from an existing BIP32 root key. This tool derives that root key itself via `HMAC-SHA512("Bitcoin seed", SHA256("bip85/" + dice_string))`. Therefore the same dice rolls will *not* match a BIP39-seed-based BIP85 setup.
-2. **`32'` XPRV byte order**: BIP85 specifies the first 32 bytes of entropy as the chain code and the last 32 bytes as the private key; `xprv_from_ent()` currently uses the opposite order, so its XPRV output does not match BIP85 test vectors.
-3. **`89101'` Dice Rolls**: outputs 1-indexed faces and reads one byte per roll (so `sides <= 256`); BIP85 specifies 0-indexed values and multi-byte reads for `sides` up to `2^32 - 1`.
-4. **`128002'` Nostr**: outputs raw 32-byte hex rather than NIP-19 `nsec` Bech32 encoding, and does not reject reserved account index `0'`.
-5. **`828365'` RSA/GPG**: outputs the 64-byte DRNG seed as hex; full RSA key generation should feed a BIP85-DRNG-SHAKE256 stream and fix the GPG creation timestamp to `1231006505`.
+The self-test verifies the **BIP85 layer** (given a BIP32 root key). The dice-to-master-seed step is intentionally local to this tool (`SHA256("bip85/" + dice_string)`), so it is not covered by BIP85 test vectors.
 
-Use the tool only after independently verifying any derived secret you intend to fund.
+## Important notes / limitations
+
+- **Not a standard BIP85 seed input**: BIP85 starts from an existing BIP32 root key. This tool creates that root key from physical dice using a local, explicit convention: `HMAC-SHA512("Bitcoin seed", SHA256("bip85/" + dice_string))`. The same dice rolls will **not** reproduce a BIP39-mnemonic-based BIP85 setup.
+- **RSA/GPG output is a DRNG seed, not a key**: for app `828365'` the tool outputs the 64-byte BIP85 entropy as hex. Generating an actual RSA/GPG key requires feeding this seed into BIP85-DRNG-SHAKE256 and following the BIP85 RSA/GPG key-generation rules (including GPG creation timestamp `1231006505`).
+- **Nostr output is `nsec`**: the tool outputs a NIP-19 Bech32 `nsec` (not raw hex). Reserved Nostr indices (`0'`) are rejected.
+- **Dice app is 0-indexed**: BIP85 dice rolls are in `[0, sides-1]`, matching the spec.
 
 ## Security notes
 
-- Dice rolls must be genuinely random and recorded in exact order; order is the entropy.
-- Check the dice checksum against your saved record before trusting a derivation; an 8-hex-character checksum is a typo detector, not cryptographic authentication.
-- Run on an offline machine when generating real secrets, and never commit your dice entropy or derived secrets to a repository.
-- Everything happens locally in memory; no network requests are made.
+- Use genuine dice rolls and record them in exact order; order is entropy.
+- Use at least 50 six-sided rolls for ~129 bits of entropy. The tool warns below 128 bits but does not block you.
+- The 8-hex checksum is a transcription/error-detection aid, not cryptographic authentication.
+- Run on an offline machine for real secrets. Do not type secrets into untrusted systems.
+- Do not commit dice strings, derived mnemonics, private keys, or passwords to git or cloud storage.
+- Verify before funding: run `python3 main.py --self-test`, then independently confirm a derived value with another trusted BIP85 implementation when possible.
+
+## Backup rule
+
+Record all three:
+
+1. The complete dice string (exact order)
+2. The full derivation path
+3. The dice checksum
+
+Losing any of these makes recovery harder or impossible.
 
 ## License
 
-Add a `LICENSE` file of your choice (e.g. MIT) before publishing.
+MIT. See [`LICENSE`](LICENSE).
