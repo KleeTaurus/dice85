@@ -17,7 +17,7 @@ Output:
     1. Raw entropy (dice string)
     2. Raw entropy checksum (first 8 hex chars of SHA256 of the raw dice string; path-independent)
     3. Derivation path
-    4. Result (BIP39 / WIF / XPRV / HEX / Base64/Base85 password / Dice / RSA-DRNG / Nostr nsec)
+    4. Result (12/24-word English BIP39 mnemonic or Base64/Base85 password)
 
 Usage:
     python3 main.py
@@ -44,42 +44,34 @@ def _wordlist_path():
         return here
     return WORDLIST_FILE
 
-P = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F
 N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
-G = (0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798,
-     0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8)
-
-B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 B85 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+-;<=>?@^_`{|}~"
 
-LANG = {0: "English", 1: "Japanese", 2: "Korean", 3: "Spanish",
-        4: "Chinese (Simplified)", 5: "Chinese (Traditional)",
-        6: "French", 7: "Italian", 8: "Czech", 9: "Portuguese"}
-WORD_COUNTS = (12, 15, 18, 21, 24)
-
-# Application number -> (nparams, name, validator, extra_levels, trailing_index)
+# Application number -> (nparams, name, validator, trailing_index)
 # nparams: number of app parameter levels validated by validator (immediately after app).
-# trailing_index: 1 if a final {index}' level follows params (most apps), 0 if params include the index (Nostr).
-# extra_levels: number of optional extra trailing levels allowed (GPG sub-key).
+# trailing_index: 1 if a final {index}' level follows params.
 APPS = {
-    39:     (2, "BIP39 Mnemonic",   lambda l, w: l in LANG and w in WORD_COUNTS, 0, 1),
-    2:      (0, "HD-Seed WIF",      lambda: True, 0, 1),
-    32:     (0, "BIP32 XPRV",       lambda: True, 0, 1),
-    128169: (1, "Raw HEX Entropy",  lambda n: 16 <= n <= 64, 0, 1),
-    707764: (1, "Base64 Password",  lambda n: 20 <= n <= 86, 0, 1),
-    707785: (1, "Base85 Password",  lambda n: 10 <= n <= 80, 0, 1),
-    89101:  (2, "Dice Rolls",       lambda s, r: 2 <= s <= 2**32 - 1 and 1 <= r <= 2**32 - 1, 0, 1),
-    828365: (1, "RSA/GPG DRNG",     lambda b: 512 <= b <= 65536 and b % 8 == 0, 1, 1),  # optional /{sub_key}'
-    128002: (2, "Nostr Key (nsec)", lambda identity, acct: identity >= 1 and acct >= 1, 0, 0),  # 0' reserved
+    39:     (2, "BIP39 Mnemonic",   lambda lang, words: lang == 0 and words in (12, 24), 1),
+    707764: (1, "Base64 Password",  lambda n: 20 <= n <= 86, 1),
+    707785: (1, "Base85 Password",  lambda n: 10 <= n <= 80, 1),
 }
 
-# Standard BIP85 derivation paths (spec v2.1.1), printed on startup and on 'help'.
+# Convenient choices use index 0; enter a full path to choose another index or password length.
+QUICK_PATHS = {
+    "1": ("m/83696968'/39'/0'/12'/0'", "12-word English BIP39 mnemonic"),
+    "2": ("m/83696968'/39'/0'/24'/0'", "24-word English BIP39 mnemonic"),
+    "3": ("m/83696968'/707764'/20'/0'", "20-character Base64 password"),
+    "4": ("m/83696968'/707785'/20'/0'", "20-character Base85 password"),
+}
+
+# Supported BIP85 derivation paths, printed on startup and on 'help'.
 PATH_REFERENCE = [
     "  HOW TO USE",
     "    Enter raw 6-sided dice results once (digits 1-6), then a derivation path.",
     "    Dice input and raw dice results are hidden by default; use --show-dice to display them.",
     "    Dice entropy stays cached for this session: just enter another path to",
     "    derive more outputs without retyping the dice. At the path prompt:",
+    "      1-4    -> choose one of the common outputs below (default index 0)",
     "      'new'  -> clear and enter different dice entropy (master entropy)",
     "      'help' -> show this reference again",
     "      'q'    -> quit",
@@ -89,43 +81,19 @@ PATH_REFERENCE = [
     "    General form: m/83696968'/{app}'/{params}'/{index}'",
     "    Change the final {index}' to get independent outputs from the same dice.",
     "",
-    "  CAPABILITIES (standard BIP85 applications, spec v2.1.1)",
-    "    App        Name             Path format & parameter constraints",
-    "    39'        BIP39 Mnemonic   m/83696968'/39'/{lang}'/{words}'/{index}'",
-    "                                lang 0-9 (0=English), words 12/15/18/21/24",
-    "    2'         HD-Seed WIF      m/83696968'/2'/{index}'",
-    "                                compressed WIF from the first 32 bytes",
-    "    32'        BIP32 XPRV       m/83696968'/32'/{index}'",
-    "                                BIP85 order: first 32 bytes=chain code, last 32=key",
-    "    128169'    Raw HEX Entropy  m/83696968'/128169'/{num_bytes}'/{index}'",
-    "                                16 <= num_bytes <= 64",
+    "  COMMON OUTPUTS (type 1-4; all use index 0)",
+    "    1  12-word English BIP39: m/83696968'/39'/0'/12'/0'",
+    "    2  24-word English BIP39: m/83696968'/39'/0'/24'/0'",
+    "    3  20-character Base64 password: m/83696968'/707764'/20'/0'",
+    "    4  20-character Base85 password: m/83696968'/707785'/20'/0'",
+    "",
+    "  CUSTOM PASSWORD LENGTHS",
     "    707764'    Base64 Password  m/83696968'/707764'/{pwd_len}'/{index}'",
     "                                20 <= pwd_len <= 86",
     "    707785'    Base85 Password  m/83696968'/707785'/{pwd_len}'/{index}'",
     "                                10 <= pwd_len <= 80",
-    "    89101'     Dice Rolls       m/83696968'/89101'/{sides}'/{rolls}'/{index}'",
-    "                                2 <= sides <= 2^32-1, 1 <= rolls <= 2^32-1; 0-indexed",
-    "    828365'    RSA/GPG DRNG     m/83696968'/828365'/{key_bits}'/{key_index}'",
-    "                                GPG: append /{sub_key}' (0=enc, 1=auth, 2=sig)",
-    "    128002'    Nostr Key        m/83696968'/128002'/{identity}'/{account_index}'",
-    "                                identity >= 1', account >= 1' (0' reserved); nsec Bech32",
     "",
-    "  EXAMPLES",
 ]
-
-PATH_EXAMPLES = [
-    ("m/83696968'/39'/0'/24'/0'",   "24 English BIP39 words (index 0)"),
-    ("m/83696968'/39'/0'/12'/1'",   "12 English BIP39 words (index 1)"),
-    ("m/83696968'/2'/0'",           "HD-Seed WIF (compressed key)"),
-    ("m/83696968'/32'/0'",          "BIP32 XPRV"),
-    ("m/83696968'/128169'/32'/0'",  "32 bytes of raw HEX entropy"),
-    ("m/83696968'/707764'/20'/0'",  "20-character Base64 password"),
-    ("m/83696968'/707785'/20'/0'",  "20-character Base85 password"),
-    ("m/83696968'/89101'/6'/10'/0'", "10 rolls of a 6-sided die (0-indexed)"),
-    ("m/83696968'/828365'/2048'/0'", "DRNG seed for a 2048-bit RSA key"),
-    ("m/83696968'/128002'/1'/1'",   "Nostr identity 1, account 1 (nsec)"),
-]
-
 
 class B85Error(Exception):
     pass
@@ -142,77 +110,6 @@ def hmac512(key, msg):
 
 def be32(n):
     return n.to_bytes(4, "big")
-
-
-# ======================== secp256k1 (pure Python) ========================
-def _inv(a, m=P):
-    return pow(a, m - 2, m)
-
-
-def _ecc_add(p, q):
-    if p is None:
-        return q
-    if q is None:
-        return p
-    x1, y1 = p
-    x2, y2 = q
-    if x1 == x2 and (y1 + y2) % P == 0:
-        return None
-    if p == q:
-        lam = 3 * x1 * x1 * _inv(2 * y1) % P
-    else:
-        lam = (y2 - y1) * _inv(x2 - x1) % P
-    x3 = (lam * lam - x1 - x2) % P
-    return (x3, (lam * (x1 - x3) - y1) % P)
-
-
-def _ecc_mul(k, pt=G):
-    r = None
-    while k:
-        if k & 1:
-            r = _ecc_add(r, pt)
-        pt = _ecc_add(pt, pt)
-        k >>= 1
-    return r
-
-
-def _serp(k):
-    """Private key integer -> 33-byte compressed public key"""
-    x, y = _ecc_mul(k)
-    return bytes([2 + (y & 1)]) + x.to_bytes(32, "big")
-
-
-# ======================== Base58Check ========================
-def b58encode(raw):
-    n = int.from_bytes(raw, "big")
-    s = ""
-    while n:
-        n, r = divmod(n, 58)
-        s = B58[r] + s
-    for c in raw:                       # preserve leading zero bytes
-        if c:
-            break
-        s = "1" + s
-    return s
-
-
-def b58check(raw):
-    return b58encode(raw + sha256(sha256(raw))[:4])
-
-
-def wif_from_ent(ent):
-    return b58check(b"\x80" + ent[:32] + b"\x01")
-
-
-def xprv_from_ent(ent):
-    """BIP85 app 32': first 32 bytes = chain code, last 32 bytes = private key."""
-    chain = ent[:32]
-    k = int.from_bytes(ent[32:], "big")
-    if k == 0 or k >= N:
-        raise B85Error("Derived private key is invalid (extremely unlikely); try the next index")
-    raw = (be32(0x0488ADE4) + b"\x00" + be32(0) + be32(0) +
-           chain + b"\x00" + k.to_bytes(32, "big"))
-    return b58check(raw)
 
 
 # ======================== BIP39 ========================
@@ -241,13 +138,9 @@ def entropy_to_indices(ent):
     return [int(bits[i:i + 11], 2) for i in range(0, len(bits), 11)]
 
 
-def entropy_to_mn(ent, lang, wl):
+def entropy_to_mn(ent, wl):
     idx = entropy_to_indices(ent)
-    if lang == 0:
-        return " ".join(wl[i] for i in idx)
-    return (" ".join(map(str, idx)) +
-            f"\n     [Indices] Language {lang}={LANG[lang]} requires its own wordlist to restore words; "
-            f"only the English wordlist is bundled")
+    return " ".join(wl[i] for i in idx)
 
 
 # ======================== Dice entropy -> master key ========================
@@ -301,29 +194,17 @@ def parse_path(text):
     if app not in APPS:
         raise B85Error(f"Unknown application {app}'. Available: {', '.join(str(a) + chr(39) for a in APPS)}")
 
-    nparams, name, check, extra, trailing_index = APPS[app]
+    nparams, name, check, trailing_index = APPS[app]
     base_need = 2 + nparams + trailing_index
-    allowed = [base_need + i for i in range(extra + 1)]
-    if len(nums) not in allowed:
+    if len(nums) != base_need:
         tpl = "m/%d'/%d'" % (PURPOSE, app) + "/{param}'" * nparams
         if trailing_index:
             tpl += "/{index}'"
-        if extra:
-            tpl += " (optionally /{sub_key}' for GPG subkeys)"
         raise B85Error(f"{name} path has invalid length: {tpl} (got {len(nums)} levels)")
 
     param_vals = nums[2:2 + nparams]
     if not check(*param_vals):
         raise B85Error(f"{name} invalid parameters: {param_vals}; see the BIP85 specification")
-
-    # Reject reserved Nostr indices explicitly per BIP85 v2.1.1.
-    if app == 128002:
-        identity, acct = param_vals
-        if identity == 0 or acct == 0:
-            raise B85Error("Nostr identity and account_index must be >= 1' (0' is reserved)")
-
-    # GPG sub_key (if present) is informational for DRNG seeding; validate range only.
-    # It is already hardened and < 2^31 by the parser.
 
     return p, app, name, nums
 
@@ -345,116 +226,10 @@ def bip85_derive(k, c, nums):
 
 
 # ======================== Application outputs ========================
-def _drng_stream(ent):
-    """BIP85-DRNG-SHAKE256: deterministic byte stream seeded with 64 bytes of BIP85 entropy."""
-    if len(ent) != 64:
-        raise B85Error("BIP85-DRNG requires exactly 64 bytes of entropy")
-    return hashlib.shake_256(ent)
-
-
-def dice_rolls(ent, sides, rolls):
-    """BIP85 Dice (app 89101'): 0-indexed rolls using BIP85-DRNG-SHAKE256 and rejection sampling."""
-    if sides < 2 or rolls < 1:
-        raise B85Error("Dice requires sides >= 2 and rolls >= 1")
-    bits_per = (sides - 1).bit_length()
-    bytes_per = (bits_per + 7) // 8
-    # Read from SHAKE256 stream in chunks; keep a cursor.
-    drng = _drng_stream(ent)
-    # Read a generous block and extend as needed. SHAKE256 supports arbitrary output.
-    # We read sequentially by requesting increasing lengths; to stay simple/readable,
-    # buffer in chunks.
-    pos = 0
-    chunk = 256
-    buf = drng.digest(chunk)
-    out = []
-    while len(out) < rolls:
-        need = pos + bytes_per
-        if need > len(buf):
-            chunk = max(chunk * 2, need)
-            buf = drng.digest(chunk)
-        chunk_bytes = buf[pos:pos + bytes_per]
-        pos += bytes_per
-        n = int.from_bytes(chunk_bytes, "big")
-        # Trim excess high bits (keep the most significant bits_per bits of the read value).
-        excess = bytes_per * 8 - bits_per
-        if excess:
-            n = n >> excess
-        if n < sides:
-            out.append(n)  # zero-indexed per BIP85 spec
-    return out
-
-
-# ======================== Bech32 (NIP-19 nsec) ========================
-_BECH32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
-
-
-def _bech32_polymod(values):
-    gen = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3]
-    chk = 1
-    for v in values:
-        b = chk >> 25
-        chk = ((chk & 0x1ffffff) << 5) ^ v
-        for i in range(5):
-            chk ^= gen[i] if ((b >> i) & 1) else 0
-    return chk
-
-
-def _bech32_hrp_expand(hrp):
-    return [ord(x) >> 5 for x in hrp] + [0] + [ord(x) & 31 for x in hrp]
-
-
-def _bech32_create_checksum(hrp, data):
-    values = _bech32_hrp_expand(hrp) + data
-    polymod = _bech32_polymod(values + [0, 0, 0, 0, 0, 0]) ^ 1
-    return [(polymod >> 5 * (5 - i)) & 31 for i in range(6)]
-
-
-def _convertbits(data, frombits, tobits, pad=True):
-    acc = 0
-    bits = 0
-    ret = []
-    maxv = (1 << tobits) - 1
-    max_acc = (1 << (frombits + tobits - 1)) - 1
-    for value in data:
-        if value < 0 or (value >> frombits):
-            raise B85Error("Invalid bech32 data value")
-        acc = ((acc << frombits) | value) & max_acc
-        bits += frombits
-        while bits >= tobits:
-            bits -= tobits
-            ret.append((acc >> bits) & maxv)
-    if pad:
-        if bits:
-            ret.append((acc << (tobits - bits)) & maxv)
-    elif bits >= frombits or ((acc << (tobits - bits)) & maxv):
-        raise B85Error("Invalid bech32 padding")
-    return ret
-
-
-def bech32_encode(hrp, witprog):
-    data = _convertbits(witprog, 8, 5)
-    combined = data + _bech32_create_checksum(hrp, data)
-    return hrp + "1" + "".join(_BECH32_CHARSET[d] for d in combined)
-
-
-def nostr_nsec_from_ent(ent):
-    key = ent[:32]
-    k = int.from_bytes(key, "big")
-    if k == 0 or k >= N:
-        raise B85Error("Derived Nostr key is invalid (extremely unlikely); try the next account index")
-    return bech32_encode("nsec", key)
-
-
-def compute(app, params, ent, lang=None, wl=None):
+def compute(app, params, ent, wl=None):
     if app == 39:
-        nbytes = {12: 16, 15: 20, 18: 24, 21: 28, 24: 32}[params[1]]
-        return entropy_to_mn(ent[:nbytes], params[0], wl)
-    if app == 2:
-        return wif_from_ent(ent)
-    if app == 32:
-        return xprv_from_ent(ent)
-    if app == 128169:
-        return ent[:params[0]].hex()
+        nbytes = {12: 16, 24: 32}[params[1]]
+        return entropy_to_mn(ent[:nbytes], wl)
     if app == 707764:
         return base64.b64encode(ent).decode()[:params[0]]   # 64B -> 88 chars, no padding needed
     if app == 707785:
@@ -467,12 +242,6 @@ def compute(app, params, ent, lang=None, wl=None):
                 five.append(B85[r])
             s += "".join(reversed(five))
         return s[:params[0]]
-    if app == 89101:
-        return " ".join(map(str, dice_rolls(ent, params[0], params[1])))
-    if app == 828365:
-        return ent.hex()      # 64-byte = 512-bit DRNG seed; RSA/GPG keygen should extend via BIP85-DRNG-SHAKE256
-    if app == 128002:
-        return nostr_nsec_from_ent(ent)
     raise B85Error("Application not implemented")
 
 
@@ -491,11 +260,9 @@ def row(k, v):
 
 
 def print_path_reference():
-    title("Standard BIP85 Derivation Paths · Usage, Capabilities & Examples")
+    title("dice85 · Choose one of four useful BIP85 outputs")
     for line in PATH_REFERENCE:
         print(line)
-    for path, desc in PATH_EXAMPLES:
-        print(f"    {path:<30}{desc}")
     print("═" * W)
 
 
@@ -566,6 +333,9 @@ def main(show_dice=False):
         if not raw_path:
             print("  [Input error] Derivation path is empty")
             continue
+        if raw_path in QUICK_PATHS:
+            raw_path, choice_name = QUICK_PATHS[raw_path]
+            print(f"  Selected: {choice_name}")
 
         try:
             path, app, name, nums = parse_path(raw_path)
@@ -573,9 +343,9 @@ def main(show_dice=False):
             ent = bip85_derive(k, c, nums)
             wl = load_wordlist() if (app == 39 and nums[2] == 0) else None
             # Parameter slice: levels after purpose+app, excluding the trailing index for apps that have one.
-            _, _, _, _, trailing_index = APPS[app]
+            _, _, _, trailing_index = APPS[app]
             param_slice = nums[2:-1] if trailing_index else nums[2:]
-            result = compute(app, param_slice, ent, nums[2] if app == 39 else None, wl)
+            result = compute(app, param_slice, ent, wl)
         except (B85Error, ValueError) as e:
             print(f"  [Input error] {e}")
             continue
@@ -590,35 +360,20 @@ def main(show_dice=False):
         row("3 Derivation path", path)
         print("  " + "─" * (W - 4))
         print(f"  4 {name}")
-        if app == 828365:
-            print("     DRNG seed (64 bytes hex, BIP85-DRNG-SHAKE256 input):")
-            for i in range(0, 64, 32):
-                print("     " + " " * (4 if i else 0) + result[i * 2:i * 2 + 64])
-            if len(nums) > 4:
-                print(f"     GPG sub-key index: {nums[4]}' (0=encryption, 1=authentication, 2=signature)")
-            print("     Note: this is the 64-byte seed; full RSA key generation must expand it with BIP85-DRNG-SHAKE256.")
-        elif app == 128002:
-            print("     " + result)
-            print("     (NIP-19 nsec, Bech32-encoded secp256k1 secret key)")
-        else:
-            print("     " + result)
+        print("     " + result)
         print("═" * W)
         print("  Back up: dice string + full derivation path + checksum (all three are required)")
-        print("  Next: enter another path to reuse this dice, 'new' for different dice, 'help' for paths\n")
+        print("  Next: choose 1-4 or enter another path, 'new' for different dice, 'help' for choices\n")
 
 
 def _self_test():
-    """Verify BIP85 application outputs against official BIP85 spec test vectors.
+    """Verify the supported BIP85 outputs against published test vectors."""
+    alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
-    The vectors use the master root key published in the BIP85 specification.
-    This confirms the BIP85 derivation/output layer is correct. It does NOT
-    test the dice-to-master-seed convention (which is local to this tool).
-    """
-    # Minimal BIP32 root parser (test-only) so we don't add extra runtime code paths.
     def _b58decode(s):
         n = 0
         for ch in s:
-            n = n * 58 + B58.index(ch)
+            n = n * 58 + alphabet.index(ch)
         pad = len(s) - len(s.lstrip("1"))
         raw = n.to_bytes((n.bit_length() + 7) // 8, "big") if n else b""
         return b"\x00" * pad + raw
@@ -641,72 +396,31 @@ def _self_test():
             raise B85Error(f"Self-test failed: {name}\n  got:  {got}\n  want: {want}")
         print(f"  OK  {name}")
 
-    # Core BIP85 entropy test cases
-    ent = bip85_derive(k, c, [83696968, 0, 0])
-    expect("BIP85 entropy tc1", ent.hex(),
-           "efecfbccffea313214232d29e71563d941229afb4338c21f9517c41aaa0d16f00b83d2a09ef747e7a64e8e2bd5a14869e693da66ce94ac2da570ab7ee48618f7")
-    ent = bip85_derive(k, c, [83696968, 0, 1])
-    expect("BIP85 entropy tc2", ent.hex(),
-           "70c6e3e8ebee8dc4c0dbba66076819bb8c09672527c4277ca8729532ad711872218f826919f6b67218adde99018a6df9095ab2b58d803b5b93ec9802085a690e")
-
-    # BIP39
+    # BIP39 12/24-word mnemonics
     ent = bip85_derive(k, c, [83696968, 39, 0, 12, 0])
-    expect("BIP39 12 words", entropy_to_mn(ent[:16], 0, wl),
+    expect("BIP39 12 words", entropy_to_mn(ent[:16], wl),
            "girl mad pet galaxy egg matter matrix prison refuse sense ordinary nose")
-    ent = bip85_derive(k, c, [83696968, 39, 0, 18, 0])
-    expect("BIP39 18 words", entropy_to_mn(ent[:24], 0, wl),
-           "near account window bike charge season chef number sketch tomorrow excuse sniff circle vital hockey outdoor supply token")
     ent = bip85_derive(k, c, [83696968, 39, 0, 24, 0])
-    expect("BIP39 24 words", entropy_to_mn(ent[:32], 0, wl),
+    expect("BIP39 24 words", entropy_to_mn(ent[:32], wl),
            "puppy ocean match cereal symbol another shed magic wrap hammer bulb intact gadget divorce twin tonight reason outdoor destroy simple truth cigar social volcano")
 
-    # HD-Seed WIF
-    ent = bip85_derive(k, c, [83696968, 2, 0])
-    expect("HD-Seed WIF", wif_from_ent(ent),
-           "Kzyv4uF39d4Jrw2W7UryTHwZr1zQVNk4dAFyqE6BuMrMh1Za7uhp")
-
-    # XPRV
-    ent = bip85_derive(k, c, [83696968, 32, 0])
-    expect("XPRV", xprv_from_ent(ent),
-           "xprv9s21ZrQH143K2srSbCSg4m4kLvPMzcWydgmKEnMmoZUurYuBuYG46c6P71UGXMzmriLzCCBvKQWBUv3vPB3m1SATMhp3uEjXHJ42jFg7myX")
-
-    # HEX
-    ent = bip85_derive(k, c, [83696968, 128169, 64, 0])
-    expect("HEX 64 bytes", compute(128169, [64], ent),
-           "492db4698cf3b73a5a24998aa3e9d7fa96275d85724a91e71aa2d645442f878555d078fd1f1f67e368976f04137b1f7a0d19232136ca50c44614af72b5582a5c")
-
-    # Passwords
+    # Base64/Base85 passwords
     ent = bip85_derive(k, c, [83696968, 707764, 21, 0])
-    expect("Base64 pwd len=21", compute(707764, [21], ent), "dKLoepugzdVJvdL56ogNV")
+    expect("Base64 password", compute(707764, [21], ent), "dKLoepugzdVJvdL56ogNV")
     ent = bip85_derive(k, c, [83696968, 707785, 12, 0])
-    expect("Base85 pwd len=12", compute(707785, [12], ent), "_s`{TW89)i4`")
+    expect("Base85 password", compute(707785, [12], ent), "_s`{TW89)i4`")
 
-    # Dice (BIP85-DRNG-SHAKE256, 0-indexed)
-    ent = bip85_derive(k, c, [83696968, 89101, 6, 10, 0])
-    expect("Dice 6 sides 10 rolls", compute(89101, [6, 10], ent), "1 0 0 2 0 1 5 5 2 4")
-
-    # Nostr
-    ent = bip85_derive(k, c, [83696968, 128002, 1, 1])
-    expect("Nostr 1/1", compute(128002, [1, 1], ent),
-           "nsec1lahtplxlrmu852sxkrtcsn2ftdyx6ra2yy8flq8j8ltyn4hpznfq23uvqz")
-    ent = bip85_derive(k, c, [83696968, 128002, 1, 2])
-    expect("Nostr 1/2", compute(128002, [1, 2], ent),
-           "nsec1j9mzs6yk2g5g76vrezspmdgk6p5h65vcmnuaayqst9l4uv30hfhqje0jyh")
-    ent = bip85_derive(k, c, [83696968, 128002, 2, 1])
-    expect("Nostr 2/1", compute(128002, [2, 1], ent),
-           "nsec1lgh8ss53k87ng7arvfr89ccfpjevac6ts4n3sqekuw4zjrgzw9dsq3uelh")
-
-    print("\nAll BIP85 spec vector checks passed.")
+    print("\nAll supported BIP85 output checks passed.")
 
 
 def _parse_args(argv=None):
     parser = argparse.ArgumentParser(
-        description="Derive deterministic BIP85 outputs from physical 6-sided dice."
+        description="Derive mnemonics and passwords from physical 6-sided dice."
     )
     parser.add_argument(
         "--self-test",
         action="store_true",
-        help="verify the built-in official BIP85 test vectors and exit",
+        help="verify the supported BIP85 output test vectors and exit",
     )
     parser.add_argument(
         "--show-dice",

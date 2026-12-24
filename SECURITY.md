@@ -10,11 +10,10 @@ and derived outputs secret.
 
 The dice-to-master-seed conversion is a project-specific convention, not a
 BIP85 standard input method. Current derivation and output paths do not
-calculate secp256k1 curve points: BIP85 derives hardened private scalars, and
-Nostr `nsec` output encodes a validated private scalar directly. The project
-has not received an independent security audit and does not claim
-side-channel resistance. It may be unsuitable where hardware isolation or a
-formally reviewed cryptographic implementation is required.
+calculate secp256k1 curve points. The project has not received an independent
+security audit and does not claim side-channel resistance. It may be
+unsuitable where hardware isolation or a formally reviewed cryptographic
+implementation is required.
 
 Dice entry is hidden by default, but the terminal, operating system, or another
 local process may still observe input. Derived secrets are printed in the
