@@ -56,22 +56,14 @@ APPS = {
     707785: (1, "Base85 Password",  lambda n: 10 <= n <= 80, 1),
 }
 
-# Convenient choices use index 0; enter a full path to choose another index or password length.
-QUICK_PATHS = {
-    "1": ("m/83696968'/39'/0'/12'/0'", "12-word English BIP39 mnemonic"),
-    "2": ("m/83696968'/39'/0'/24'/0'", "24-word English BIP39 mnemonic"),
-    "3": ("m/83696968'/707764'/20'/0'", "20-character Base64 password"),
-    "4": ("m/83696968'/707785'/20'/0'", "20-character Base85 password"),
-}
-
 # Supported BIP85 derivation paths, printed on startup and on 'help'.
 PATH_REFERENCE = [
     "  HOW TO USE",
-    "    Enter raw 6-sided dice results once (digits 1-6), then a derivation path.",
+    "    Enter one uninterrupted string of 6-sided dice results (digits 1-6 only).",
     "    Dice input and raw dice results are hidden by default; use --show-dice to display them.",
     "    Dice entropy stays cached for this session: just enter another path to",
     "    derive more outputs without retyping the dice. At the path prompt:",
-    "      1-4    -> choose one of the common outputs below (default index 0)",
+    "      Enter a complete hardened BIP85 derivation path from the examples below.",
     "      'new'  -> clear and enter different dice entropy (master entropy)",
     "      'help' -> show this reference again",
     "      'q'    -> quit",
@@ -81,11 +73,11 @@ PATH_REFERENCE = [
     "    General form: m/83696968'/{app}'/{params}'/{index}'",
     "    Change the final {index}' to get independent outputs from the same dice.",
     "",
-    "  COMMON OUTPUTS (type 1-4; all use index 0)",
-    "    1  12-word English BIP39: m/83696968'/39'/0'/12'/0'",
-    "    2  24-word English BIP39: m/83696968'/39'/0'/24'/0'",
-    "    3  20-character Base64 password: m/83696968'/707764'/20'/0'",
-    "    4  20-character Base85 password: m/83696968'/707785'/20'/0'",
+    "  SUPPORTED OUTPUTS (the final index is 0 in these examples)",
+    "    12-word English BIP39: m/83696968'/39'/0'/12'/0'",
+    "    24-word English BIP39: m/83696968'/39'/0'/24'/0'",
+    "    20-character Base64 password: m/83696968'/707764'/20'/0'",
+    "    20-character Base85 password: m/83696968'/707785'/20'/0'",
     "",
     "  CUSTOM PASSWORD LENGTHS",
     "    707764'    Base64 Password  m/83696968'/707764'/{pwd_len}'/{index}'",
@@ -145,13 +137,11 @@ def entropy_to_mn(ent, wl):
 
 # ======================== Dice entropy -> master key ========================
 def parse_dice(text):
-    s = text.replace(" ", "").replace("\t", "").replace("\n", "") \
-            .replace(",", "").replace("，", "").replace(";", "")
-    if not s:
+    if not text:
         raise B85Error("Dice results are empty")
-    if any(c not in "123456" for c in s):
-        raise B85Error("Dice results may only contain digits 1-6 (spaces or commas allowed)")
-    return s
+    if any(c not in "123456" for c in text):
+        raise B85Error("Dice results must be uninterrupted digits 1-6 with no separators")
+    return text
 
 
 def master_from_dice(dice):
@@ -296,15 +286,16 @@ def main(show_dice=False):
     while True:
         if dice is None:
             try:
-                raw_dice = read_dice_input(show_dice).strip()
+                raw_dice = read_dice_input(show_dice)
             except (KeyboardInterrupt, EOFError):
                 raise
             except B85Error as e:
                 print(f"  [Input error] {e}")
                 return
-            if raw_dice.lower() in ("q", "quit", "exit"):
+            command = raw_dice.strip().lower()
+            if command in ("q", "quit", "exit"):
                 return
-            if raw_dice.lower() in ("help", "?", "h"):
+            if command in ("help", "?", "h"):
                 print_path_reference()
                 continue
             try:
@@ -333,10 +324,6 @@ def main(show_dice=False):
         if not raw_path:
             print("  [Input error] Derivation path is empty")
             continue
-        if raw_path in QUICK_PATHS:
-            raw_path, choice_name = QUICK_PATHS[raw_path]
-            print(f"  Selected: {choice_name}")
-
         try:
             path, app, name, nums = parse_path(raw_path)
             k, c = master_from_dice(dice)
@@ -363,7 +350,7 @@ def main(show_dice=False):
         print("     " + result)
         print("═" * W)
         print("  Back up: dice string + full derivation path + checksum (all three are required)")
-        print("  Next: choose 1-4 or enter another path, 'new' for different dice, 'help' for choices\n")
+        print("  Next: enter another full path, 'new' for different dice, or 'help' for path formats\n")
 
 
 def _self_test():

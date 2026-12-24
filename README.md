@@ -13,9 +13,9 @@ Enter dice once, then choose one of four outputs:
 3. 20-character Base64 password
 4. 20-character Base85 password
 
-Each quick choice uses BIP85 index `0`. To create another independent output
-from the same dice, enter a full path with a different final index. You can
-also enter a different password length using the paths below.
+Enter the complete BIP85 derivation path for the output you want. The examples
+below use index `0`; use a different final index for an independent output
+from the same dice. You can also choose a different password length in the path.
 
 ## Quick start
 
@@ -23,25 +23,24 @@ also enter a different password length using the paths below.
 python3 main.py
 ```
 
-1. At `Dice results >`, enter your rolls as digits `1`–`6` (spaces, commas,
-   semicolons, and full-width commas are ignored). Use at least 50 rolls for
-   about 129 bits of entropy. Input is hidden by default; `python3 main.py
-   --show-dice` makes it visible.
+1. At `Dice results >`, enter one uninterrupted string of digits `1`–`6`.
+   Do not include spaces or separators. Use at least 50 rolls for about 129
+   bits of entropy. Input is hidden by default; `python3 main.py --show-dice`
+   makes it visible.
 2. Compare the displayed 8-character checksum with your backup record.
-3. At `Derivation path >`, type `1`, `2`, `3`, or `4`, or enter a full BIP85
-   path. The dice stay cached for more outputs during the session.
+3. At `Derivation path >`, enter the complete BIP85 path for the output you
+   want. The dice stay cached for more outputs during the session.
 
-Type `help` to show the choices and paths again, `new` to enter different dice,
-or `q` to quit. Results include the complete path; keep it with the dice
+Type `help` to show the paths again, `new` to enter different dice, or `q` to
+quit. Results include the complete path; keep it with the dice
 sequence and checksum so you can reproduce the output.
 
 Example (illustrative only; **never use these rolls for real secrets**):
 
 ```text
-  Dice results > 1 2 3 4 5 6 ... (50+ rolls)
+  Dice results > <one continuous string of 50+ digits from 1 through 6>
   Dice entropy loaded: 50 rolls, checksum a1b2c3d4
-  Derivation path > 2
-  Selected: 24-word English BIP39 mnemonic
+  Derivation path > m/83696968'/39'/0'/24'/0'
   ...
   3 Derivation path  : m/83696968'/39'/0'/24'/0'
   4 BIP39 Mnemonic

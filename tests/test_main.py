@@ -8,11 +8,12 @@ import main
 
 
 class DiceParsingTests(unittest.TestCase):
-    def test_parse_dice_ignores_documented_separators(self):
-        self.assertEqual(main.parse_dice("1 2,3\t4\n5;6，1"), "1234561")
+    def test_parse_dice_accepts_continuous_digits(self):
+        self.assertEqual(main.parse_dice("1234561"), "1234561")
 
-    def test_parse_dice_rejects_empty_or_out_of_range_values(self):
-        for value in ("", "1 2 0", "1 2 7"):
+    def test_parse_dice_rejects_separators_and_out_of_range_values(self):
+        for value in ("", "1 2", "1,2", "1\t2", "1\n2", "1，2", "1;2",
+                      "0", "7", "1230", "1237"):
             with self.subTest(value=value), self.assertRaises(main.B85Error):
                 main.parse_dice(value)
 
@@ -61,8 +62,8 @@ class DerivationValidationTests(unittest.TestCase):
 class SecretDisplayTests(unittest.TestCase):
     def _run_cli(self, show_dice):
         dice = "1" * 50
-        choice = "2"
-        user_inputs = [dice, choice, "q"] if show_dice else [choice, "q"]
+        path = "m/83696968'/39'/0'/24'/0'"
+        user_inputs = [dice, path, "q"] if show_dice else [path, "q"]
         output = io.StringIO()
         with mock.patch("builtins.input", side_effect=user_inputs), \
                 mock.patch.object(main.getpass, "getpass", return_value=dice) as getpass_mock, \
@@ -80,7 +81,7 @@ class SecretDisplayTests(unittest.TestCase):
         output, getpass_mock = self._run_cli(show_dice=True)
         getpass_mock.assert_not_called()
         self.assertIn("1" * 50, output)
-        self.assertIn("24-word English BIP39 mnemonic", output)
+        self.assertIn("m/83696968'/39'/0'/24'/0'", output)
 
     def test_cli_exits_if_terminal_cannot_hide_input(self):
         output = io.StringIO()
@@ -104,30 +105,14 @@ class SecretDisplayTests(unittest.TestCase):
     def test_show_dice_option_is_available(self):
         self.assertTrue(main._parse_args(["--show-dice"]).show_dice)
 
-    def test_quick_choices_generate_all_four_output_types(self):
-        expected = {
-            "1": ("m/83696968'/39'/0'/12'/0'", "BIP39 Mnemonic", 12),
-            "2": ("m/83696968'/39'/0'/24'/0'", "BIP39 Mnemonic", 24),
-            "3": ("m/83696968'/707764'/20'/0'", "Base64 Password", 20),
-            "4": ("m/83696968'/707785'/20'/0'", "Base85 Password", 20),
-        }
-        for choice, (path, name, output_length) in expected.items():
-            with self.subTest(choice=choice):
-                output = io.StringIO()
-                with mock.patch("builtins.input", side_effect=[choice, "q"]), \
-                        mock.patch.object(
-                            main.getpass, "getpass", return_value="1" * 50
-                        ), \
-                        contextlib.redirect_stdout(output):
-                    main.main()
+    def test_cli_requires_full_derivation_path(self):
+        output = io.StringIO()
+        with mock.patch("builtins.input", side_effect=["2", "q"]), \
+                mock.patch.object(main.getpass, "getpass", return_value="1" * 50), \
+                contextlib.redirect_stdout(output):
+            main.main()
 
-                result = output.getvalue()
-                self.assertIn(path, result)
-                secret_line = result.split(f"  4 {name}\n     ", 1)[1].splitlines()[0]
-                if name == "BIP39 Mnemonic":
-                    self.assertEqual(len(secret_line.split()), output_length)
-                else:
-                    self.assertEqual(len(secret_line), output_length)
+        self.assertIn("Path must start with m/", output.getvalue())
 
 
 if __name__ == "__main__":
