@@ -44,8 +44,14 @@ Example (illustrative only; **never use these rolls for real secrets**):
   ...
   3 Derivation path  : m/83696968'/39'/0'/24'/0'
   4 BIP39 Mnemonic
-     <24 words>
+     1. <word>
+     2. <word>
+     ...
+     24. <word>
 ```
+
+Mnemonic words are printed one per line with positions numbered from 1, making
+it easier to copy them in the correct order.
 
 ## BIP85 paths
 

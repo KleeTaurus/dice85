@@ -347,7 +347,11 @@ def main(show_dice=False):
         row("3 Derivation path", path)
         print("  " + "─" * (W - 4))
         print(f"  4 {name}")
-        print("     " + result)
+        if app == 39:
+            for index, word in enumerate(result.split(), start=1):
+                print(f"     {index}. {word}")
+        else:
+            print("     " + result)
         print("═" * W)
         print("  Back up: dice string + full derivation path + checksum (all three are required)")
         print("  Next: enter another full path, 'new' for different dice, or 'help' for path formats\n")

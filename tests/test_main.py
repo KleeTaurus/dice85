@@ -60,9 +60,9 @@ class DerivationValidationTests(unittest.TestCase):
 
 
 class SecretDisplayTests(unittest.TestCase):
-    def _run_cli(self, show_dice):
+    def _run_cli(self, show_dice, word_count=24):
         dice = "1" * 50
-        path = "m/83696968'/39'/0'/24'/0'"
+        path = f"m/83696968'/39'/0'/{word_count}'/0'"
         user_inputs = [dice, path, "q"] if show_dice else [path, "q"]
         output = io.StringIO()
         with mock.patch("builtins.input", side_effect=user_inputs), \
@@ -76,6 +76,18 @@ class SecretDisplayTests(unittest.TestCase):
         self.assertEqual(getpass_mock.call_count, 1)
         self.assertNotIn("1" * 50, output)
         self.assertIn("<hidden: 50 rolls>", output)
+
+    def test_cli_numbers_12_word_mnemonic_from_one(self):
+        output, _ = self._run_cli(show_dice=False, word_count=12)
+        for index in range(1, 13):
+            self.assertRegex(output, rf"(?m)^\s+{index}\. \w+$")
+        self.assertNotRegex(output, r"(?m)^\s+13\.")
+
+    def test_cli_numbers_24_word_mnemonic_from_one(self):
+        output, _ = self._run_cli(show_dice=False)
+        for index in range(1, 25):
+            self.assertRegex(output, rf"(?m)^\s+{index}\. \w+$")
+        self.assertNotRegex(output, r"(?m)^\s+25\.")
 
     def test_cli_can_explicitly_show_dice(self):
         output, getpass_mock = self._run_cli(show_dice=True)
