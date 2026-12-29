@@ -225,4 +225,4 @@ __marimo__/
 # local
 .vscode/
 .DS_Store
-security_assessment_report_by_antigravity.md
+assessment/
