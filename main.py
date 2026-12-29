@@ -36,13 +36,11 @@ PURPOSE = 83696968                      # ASCII "SEED"
 HMAC_KEY = b"bip-entropy-from-k"       # BIP85 HMAC key
 SEED_PREFIX = b"bip85/"                # Domain prefix for dice entropy -> master seed
 WORDLIST_FILE = "english.txt"
+WORDLIST_SHA256 = "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda"
 
 
 def _wordlist_path():
-    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), WORDLIST_FILE)
-    if os.path.exists(here):
-        return here
-    return WORDLIST_FILE
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), WORDLIST_FILE)
 
 N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
 B85 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+-;<=>?@^_`{|}~"
@@ -112,8 +110,15 @@ def load_wordlist():
             f"App 39' (English) requires {WORDLIST_FILE} next to main.py "
             f"(BIP39 English wordlist, 2048 words, one per line)"
         )
-    with open(path, encoding="utf-8") as f:
-        wl = [w.strip() for w in f if w.strip()]
+    with open(path, "rb") as f:
+        data = f.read()
+    actual_hash = hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
+    if actual_hash != WORDLIST_SHA256:
+        raise B85Error(
+            f"{path} failed SHA-256 integrity check "
+            f"(expected {WORDLIST_SHA256}, got {actual_hash})"
+        )
+    wl = [w.strip() for w in data.decode("utf-8").splitlines() if w.strip()]
     if len(wl) != 2048:
         raise B85Error(f"{path} must contain 2048 words, found {len(wl)}")
     return wl

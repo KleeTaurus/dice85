@@ -84,6 +84,8 @@ compatible with a BIP85 setup based on a BIP39 mnemonic.
 
 `english.txt` is the BIP39 English wordlist (2048 words), sourced from the
 [MIT-licensed BIP-0039 specification](https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt).
+Its SHA-256 digest is pinned in the source and checked before use; a missing or
+modified wordlist prevents mnemonic generation.
 
 ## Verification
 

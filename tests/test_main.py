@@ -1,10 +1,39 @@
 import contextlib
 import io
+import os
+from pathlib import Path
+import tempfile
 import unittest
 import warnings
 from unittest import mock
 
 import main
+
+
+class WordlistIntegrityTests(unittest.TestCase):
+    def test_load_wordlist_rejects_modified_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / main.WORDLIST_FILE
+            path.write_text("modified\n" * 2048, encoding="utf-8")
+            with mock.patch.object(main, "_wordlist_path", return_value=str(path)):
+                with self.assertRaisesRegex(main.B85Error, "SHA-256 integrity check"):
+                    main.load_wordlist()
+
+    def test_wordlist_path_is_relative_to_script_without_cwd_fallback(self):
+        with mock.patch.object(main, "__file__", "/tmp/dice85/main.py"):
+            self.assertEqual(
+                main._wordlist_path(),
+                os.path.join("/tmp/dice85", main.WORDLIST_FILE),
+            )
+
+    def test_load_wordlist_accepts_crlf_line_endings(self):
+        source = Path(main._wordlist_path()).read_bytes()
+        crlf_wordlist = source.replace(b"\n", b"\r\n")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / main.WORDLIST_FILE
+            path.write_bytes(crlf_wordlist)
+            with mock.patch.object(main, "_wordlist_path", return_value=str(path)):
+                self.assertEqual(len(main.load_wordlist()), 2048)
 
 
 class DiceParsingTests(unittest.TestCase):
