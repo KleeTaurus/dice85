@@ -24,9 +24,9 @@ python3 main.py
 ```
 
 1. At `Dice results >`, enter one uninterrupted string of digits `1`–`6`.
-   Do not include spaces or separators. Use at least 50 rolls for about 129
-   bits of entropy. Input is hidden by default; `python3 main.py --show-dice`
-   makes it visible.
+   Do not include spaces or separators. At least 100 rolls are required,
+   providing about 258.5 estimated bits assuming fair, independent dice.
+   Input is hidden by default; `python3 main.py --show-dice` makes it visible.
 2. Compare the displayed 8-character checksum with your backup record.
 3. At `Derivation path >`, enter the complete BIP85 path for the output you
    want. The dice stay cached for more outputs during the session.
@@ -38,8 +38,8 @@ sequence and checksum so you can reproduce the output.
 Example (illustrative only; **never use these rolls for real secrets**):
 
 ```text
-  Dice results > <one continuous string of 50+ digits from 1 through 6>
-  Dice entropy loaded: 50 rolls, checksum a1b2c3d4
+  Dice results > <one continuous string of 100+ digits from 1 through 6>
+  Dice entropy loaded: 100 rolls, checksum a1b2c3d4
   Derivation path > m/83696968'/39'/0'/24'/0'
   ...
   3 Derivation path  : m/83696968'/39'/0'/24'/0'
@@ -106,8 +106,9 @@ BIP85 output layer; they do not verify the dice-to-seed convention.
 
 ## Security notes
 
-- Roll fair dice and preserve the exact order. The program warns below 128 bits
-  of estimated entropy but does not block shorter sequences.
+- Roll fair, independent dice and preserve the exact order. The program
+  requires at least 100 rolls (about 258.5 estimated bits) before deriving any
+  output; the entropy estimate depends on the dice being fair and independent.
 - The checksum detects transcription mistakes; it is not cryptographic
   authentication.
 - Dice entry is hidden by default, but a compromised operating system,

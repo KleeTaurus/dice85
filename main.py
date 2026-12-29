@@ -37,6 +37,8 @@ HMAC_KEY = b"bip-entropy-from-k"       # BIP85 HMAC key
 SEED_PREFIX = b"bip85/"                # Domain prefix for dice entropy -> master seed
 WORDLIST_FILE = "english.txt"
 WORDLIST_SHA256 = "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda"
+MIN_DICE_ENTROPY_BITS = 256
+MIN_DICE_ROLLS = math.ceil(MIN_DICE_ENTROPY_BITS / math.log2(6))
 
 
 def _wordlist_path():
@@ -57,7 +59,8 @@ APPS = {
 # Supported BIP85 derivation paths, printed on startup and on 'help'.
 PATH_REFERENCE = [
     "  HOW TO USE",
-    "    Enter one uninterrupted string of 6-sided dice results (digits 1-6 only).",
+    f"    Enter at least {MIN_DICE_ROLLS} uninterrupted dice results (digits 1-6 only).",
+    "    This provides at least 256 estimated bits assuming fair, independent dice.",
     "    Dice input and raw dice results are hidden by default; use --show-dice to display them.",
     "    Dice entropy stays cached for this session: just enter another path to",
     "    derive more outputs without retyping the dice. At the path prompt:",
@@ -146,6 +149,12 @@ def parse_dice(text):
         raise B85Error("Dice results are empty")
     if any(c not in "123456" for c in text):
         raise B85Error("Dice results must be uninterrupted digits 1-6 with no separators")
+    if len(text) < MIN_DICE_ROLLS:
+        bits = MIN_DICE_ROLLS * math.log2(6)
+        raise B85Error(
+            f"At least {MIN_DICE_ROLLS} dice rolls are required "
+            f"(about {bits:.1f} bits assuming fair, independent dice)"
+        )
     return text
 
 
@@ -343,11 +352,10 @@ def main(show_dice=False):
             continue
 
         bits = len(dice) * math.log2(6)
-        strength = "" if bits >= 128 else "   ⚠ Below 128 bit: roll at least 50 times for >= 128-bit entropy"
 
         title("Derivation Result")
         row("1 Raw entropy", dice if show_dice else f"<hidden: {len(dice)} rolls>")
-        row("  Entropy space", f"6^{len(dice)} ≈ {bits:.1f} bit{strength}")
+        row("  Entropy space", f"6^{len(dice)} ≈ {bits:.1f} bits")
         row("2 Checksum", f"{chk}   = SHA256(raw dice string)[0:4]")
         row("3 Derivation path", path)
         print("  " + "─" * (W - 4))

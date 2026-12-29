@@ -37,8 +37,14 @@ class WordlistIntegrityTests(unittest.TestCase):
 
 
 class DiceParsingTests(unittest.TestCase):
-    def test_parse_dice_accepts_continuous_digits(self):
-        self.assertEqual(main.parse_dice("1234561"), "1234561")
+    def test_parse_dice_requires_at_least_256_bits_of_estimated_entropy(self):
+        self.assertEqual(main.MIN_DICE_ROLLS, 100)
+        self.assertEqual(
+            main.parse_dice("1" * main.MIN_DICE_ROLLS),
+            "1" * main.MIN_DICE_ROLLS,
+        )
+        with self.assertRaisesRegex(main.B85Error, "At least 100 dice rolls"):
+            main.parse_dice("1" * (main.MIN_DICE_ROLLS - 1))
 
     def test_parse_dice_rejects_separators_and_out_of_range_values(self):
         for value in ("", "1 2", "1,2", "1\t2", "1\n2", "1，2", "1;2",
@@ -90,7 +96,7 @@ class DerivationValidationTests(unittest.TestCase):
 
 class SecretDisplayTests(unittest.TestCase):
     def _run_cli(self, show_dice, word_count=24):
-        dice = "1" * 50
+        dice = "1" * main.MIN_DICE_ROLLS
         path = f"m/83696968'/39'/0'/{word_count}'/0'"
         user_inputs = [dice, path, "q"] if show_dice else [path, "q"]
         output = io.StringIO()
@@ -103,8 +109,8 @@ class SecretDisplayTests(unittest.TestCase):
     def test_cli_hides_dice_input_and_raw_value_by_default(self):
         output, getpass_mock = self._run_cli(show_dice=False)
         self.assertEqual(getpass_mock.call_count, 1)
-        self.assertNotIn("1" * 50, output)
-        self.assertIn("<hidden: 50 rolls>", output)
+        self.assertNotIn("1" * main.MIN_DICE_ROLLS, output)
+        self.assertIn(f"<hidden: {main.MIN_DICE_ROLLS} rolls>", output)
 
     def test_cli_numbers_12_word_mnemonic_from_one(self):
         output, _ = self._run_cli(show_dice=False, word_count=12)
@@ -121,7 +127,7 @@ class SecretDisplayTests(unittest.TestCase):
     def test_cli_can_explicitly_show_dice(self):
         output, getpass_mock = self._run_cli(show_dice=True)
         getpass_mock.assert_not_called()
-        self.assertIn("1" * 50, output)
+        self.assertIn("1" * main.MIN_DICE_ROLLS, output)
         self.assertIn("m/83696968'/39'/0'/24'/0'", output)
 
     def test_cli_exits_if_terminal_cannot_hide_input(self):
@@ -149,11 +155,26 @@ class SecretDisplayTests(unittest.TestCase):
     def test_cli_requires_full_derivation_path(self):
         output = io.StringIO()
         with mock.patch("builtins.input", side_effect=["2", "q"]), \
-                mock.patch.object(main.getpass, "getpass", return_value="1" * 50), \
+                mock.patch.object(
+                    main.getpass,
+                    "getpass",
+                    return_value="1" * main.MIN_DICE_ROLLS,
+                ), \
                 contextlib.redirect_stdout(output):
             main.main()
 
         self.assertIn("Path must start with m/", output.getvalue())
+
+    def test_cli_rejects_short_dice_input_and_reprompts(self):
+        short_dice = "1" * (main.MIN_DICE_ROLLS - 1)
+        dice = "1" * main.MIN_DICE_ROLLS
+        output = io.StringIO()
+        with mock.patch("builtins.input", side_effect=[short_dice, dice, "q"]), \
+                contextlib.redirect_stdout(output):
+            main.main(show_dice=True)
+
+        self.assertIn("At least 100 dice rolls are required", output.getvalue())
+        self.assertIn("Dice entropy loaded: 100 rolls", output.getvalue())
 
 
 if __name__ == "__main__":
