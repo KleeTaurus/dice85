@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-import warnings
 from unittest import mock
 
 import main
@@ -95,71 +94,42 @@ class DerivationValidationTests(unittest.TestCase):
 
 
 class SecretDisplayTests(unittest.TestCase):
-    def _run_cli(self, show_dice, word_count=24):
+    def _run_cli(self, word_count=24):
         dice = "1" * main.MIN_DICE_ROLLS
         path = f"m/83696968'/39'/0'/{word_count}'/0'"
-        user_inputs = [dice, path, "q"] if show_dice else [path, "q"]
         output = io.StringIO()
-        with mock.patch("builtins.input", side_effect=user_inputs), \
-                mock.patch.object(main.getpass, "getpass", return_value=dice) as getpass_mock, \
+        with mock.patch("builtins.input", side_effect=[dice, path, "q"]), \
                 contextlib.redirect_stdout(output):
-            main.main(show_dice=show_dice)
-        return output.getvalue(), getpass_mock
+            main.main()
+        return output.getvalue()
 
-    def test_cli_hides_dice_input_and_raw_value_by_default(self):
-        output, getpass_mock = self._run_cli(show_dice=False)
-        self.assertEqual(getpass_mock.call_count, 1)
-        self.assertNotIn("1" * main.MIN_DICE_ROLLS, output)
-        self.assertIn(f"<hidden: {main.MIN_DICE_ROLLS} rolls>", output)
+    def test_cli_displays_dice_and_raw_value(self):
+        output = self._run_cli()
+        self.assertIn("Dice input and raw dice results will be visible", output)
+        self.assertIn("1" * main.MIN_DICE_ROLLS, output)
 
     def test_cli_numbers_12_word_mnemonic_from_one(self):
-        output, _ = self._run_cli(show_dice=False, word_count=12)
+        output = self._run_cli(word_count=12)
         for index in range(1, 13):
             self.assertRegex(output, rf"(?m)^\s+{index}\. \w+$")
         self.assertNotRegex(output, r"(?m)^\s+13\.")
 
     def test_cli_numbers_24_word_mnemonic_from_one(self):
-        output, _ = self._run_cli(show_dice=False)
+        output = self._run_cli()
         for index in range(1, 25):
             self.assertRegex(output, rf"(?m)^\s+{index}\. \w+$")
         self.assertNotRegex(output, r"(?m)^\s+25\.")
 
-    def test_cli_can_explicitly_show_dice(self):
-        output, getpass_mock = self._run_cli(show_dice=True)
-        getpass_mock.assert_not_called()
-        self.assertIn("1" * main.MIN_DICE_ROLLS, output)
-        self.assertIn("m/83696968'/39'/0'/24'/0'", output)
-
-    def test_cli_exits_if_terminal_cannot_hide_input(self):
-        output = io.StringIO()
-
-        def warn_about_echo(_prompt):
-            warnings.warn("echo unavailable", main.getpass.GetPassWarning)
-            return "visible fallback"
-
-        with mock.patch("builtins.input") as input_mock, \
-                mock.patch.object(
-                    main.getpass,
-                    "getpass",
-                    side_effect=warn_about_echo,
-                ), \
-                contextlib.redirect_stdout(output):
-            main.main()
-
-        input_mock.assert_not_called()
-        self.assertIn("exiting without reading dice", output.getvalue())
-
-    def test_show_dice_option_is_available(self):
-        self.assertTrue(main._parse_args(["--show-dice"]).show_dice)
+    def test_show_dice_option_is_removed(self):
+        error = io.StringIO()
+        with self.assertRaises(SystemExit):
+            with contextlib.redirect_stderr(error):
+                main._parse_args(["--show-dice"])
 
     def test_cli_requires_full_derivation_path(self):
         output = io.StringIO()
-        with mock.patch("builtins.input", side_effect=["2", "q"]), \
-                mock.patch.object(
-                    main.getpass,
-                    "getpass",
-                    return_value="1" * main.MIN_DICE_ROLLS,
-                ), \
+        dice = "1" * main.MIN_DICE_ROLLS
+        with mock.patch("builtins.input", side_effect=[dice, "2", "q"]), \
                 contextlib.redirect_stdout(output):
             main.main()
 
@@ -171,7 +141,7 @@ class SecretDisplayTests(unittest.TestCase):
         output = io.StringIO()
         with mock.patch("builtins.input", side_effect=[short_dice, dice, "q"]), \
                 contextlib.redirect_stdout(output):
-            main.main(show_dice=True)
+            main.main()
 
         self.assertIn("At least 100 dice rolls are required", output.getvalue())
         self.assertIn("Dice entropy loaded: 100 rolls", output.getvalue())

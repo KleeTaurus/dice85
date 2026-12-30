@@ -27,12 +27,10 @@ Usage:
 """
 import argparse
 import base64
-import getpass
 import hashlib
 import hmac
 import math
 import os
-import warnings
 
 # ======================== Constants ========================
 PURPOSE = 83696968                      # ASCII "SEED"
@@ -64,7 +62,7 @@ PATH_REFERENCE = [
     "  HOW TO USE",
     f"    Enter at least {MIN_DICE_ROLLS} uninterrupted dice results (digits 1-6 only).",
     "    This provides at least 256 estimated bits assuming fair, independent dice.",
-    "    Dice input and raw dice results are hidden by default; use --show-dice to display them.",
+    "    Dice input and raw dice results are visible in the terminal.",
     "    Dice entropy stays cached for this session: just enter another path to",
     "    derive more outputs without retyping the dice. At the path prompt:",
     "      Enter a complete hardened BIP85 derivation path from the examples below.",
@@ -293,28 +291,9 @@ def print_path_reference():
     print("═" * W)
 
 
-def read_dice_input(show_dice):
-    prompt = "\n  Dice results > "
-    if show_dice:
-        return input(prompt)
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", getpass.GetPassWarning)
-        try:
-            return getpass.getpass(prompt)
-        except getpass.GetPassWarning as e:
-            raise B85Error(
-                "This terminal cannot hide input; exiting without reading dice. "
-                "Restart with --show-dice only if visible input is acceptable"
-            ) from e
-
-
-def main(show_dice=False):
+def main():
     title("BIP85 · Raw Dice Entropy → SHA256 Master Seed → Deterministic Derivation")
-    if show_dice:
-        print("  Dice input and raw dice results will be visible (--show-dice).")
-    else:
-        print("  Dice input and raw dice results are hidden; derived secrets remain visible.")
+    print("  Dice input and raw dice results will be visible in the terminal.")
     print("  Enter dice results once, then derive as many paths as you like in this session.")
     print_path_reference()
 
@@ -322,13 +301,7 @@ def main(show_dice=False):
     chk = None
     while True:
         if dice is None:
-            try:
-                raw_dice = read_dice_input(show_dice)
-            except (KeyboardInterrupt, EOFError):
-                raise
-            except B85Error as e:
-                print(f"  [Input error] {e}")
-                return
+            raw_dice = input("\n  Dice results > ")
             command = raw_dice.strip().lower()
             if command in ("q", "quit", "exit"):
                 return
@@ -377,7 +350,7 @@ def main(show_dice=False):
         bits = len(dice) * math.log2(6)
 
         title("Derivation Result")
-        row("1 Raw entropy", dice if show_dice else f"<hidden: {len(dice)} rolls>")
+        row("1 Raw entropy", dice)
         row("  Entropy space", f"6^{len(dice)} ≈ {bits:.1f} bits")
         row("2 Checksum", f"{chk}   = SHA256(raw dice string)[0:4]")
         row("3 Derivation path", path)
@@ -450,11 +423,6 @@ def _parse_args(argv=None):
         help="verify the supported BIP85 output test vectors and exit",
     )
     parser.add_argument(
-        "--show-dice",
-        action="store_true",
-        help="show dice while entering them and print the raw dice string in results",
-    )
-    parser.add_argument(
         "command",
         nargs="?",
         choices=("self-test", "test"),
@@ -469,6 +437,6 @@ if __name__ == "__main__":
         if args.self_test or args.command:
             _self_test()
         else:
-            main(show_dice=args.show_dice)
+            main()
     except (KeyboardInterrupt, EOFError):
         print("\nExited.")

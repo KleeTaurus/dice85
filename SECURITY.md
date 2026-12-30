@@ -15,12 +15,10 @@ security audit and does not claim side-channel resistance. It may be
 unsuitable where hardware isolation or a formally reviewed cryptographic
 implementation is required.
 
-Dice entry is hidden by default, but the terminal, operating system, or another
-local process may still observe input. Derived secrets are printed in the
-terminal. `--show-dice` intentionally makes the dice sequence visible in both
-input and output. If the terminal cannot disable echo, the CLI exits without
-reading dice; restart with `--show-dice` only if visible input is acceptable.
-The software does not erase Python objects or process memory after use.
+Dice input and the raw dice value are visible in the terminal, as are derived
+secrets. The terminal, operating system, or another local process may observe
+them. Use an offline, trusted machine for real secrets. The software does not
+erase Python objects or process memory after use.
 
 Test vectors verify BIP85 derivation behavior; they do not prove the security of
 the dice-to-seed convention, implementation, runtime, or device.

@@ -26,7 +26,7 @@ python3 main.py
 1. At `Dice results >`, enter one uninterrupted string of digits `1`–`6`.
    Do not include spaces or separators. At least 100 rolls are required,
    providing about 258.5 estimated bits assuming fair, independent dice.
-   Input is hidden by default; `python3 main.py --show-dice` makes it visible.
+   The dice input and raw value are visible in the terminal.
 2. Compare the displayed 8-character checksum with your backup record.
 3. At `Derivation path >`, enter the complete BIP85 path for the output you
    want. The dice stay cached for more outputs during the session.
@@ -111,9 +111,9 @@ BIP85 output layer; they do not verify the dice-to-seed convention.
   output; the entropy estimate depends on the dice being fair and independent.
 - The checksum detects transcription mistakes; it is not cryptographic
   authentication.
-- Dice entry is hidden by default, but a compromised operating system,
-  terminal, keylogger, or other local observer may still see it. Derived
-  secrets are printed in the terminal.
+- Dice entry and the raw dice value are visible in the terminal. A compromised
+  operating system, terminal, keylogger, or other local observer may also see
+  them. Derived secrets are printed in the terminal.
 - Use an offline, trusted machine for real secrets. Do not commit dice strings,
   mnemonics, or passwords to git or cloud storage.
 - Verify important outputs with another trusted BIP85 implementation when
