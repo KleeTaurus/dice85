@@ -103,6 +103,10 @@ Run the regression tests:
 python3 -m unittest discover -s tests -v
 ```
 
+The tests include fixed, synthetic dice-to-output vectors to detect accidental
+changes to deterministic outputs. These predictable fixtures are test-only and
+must never be used for real secrets.
+
 GitHub Actions runs tests on Python 3.8, 3.11, and 3.15. Test vectors cover the
 BIP85 output layer; they do not verify the dice-to-seed convention.
 

@@ -94,6 +94,44 @@ class DerivationValidationTests(unittest.TestCase):
                 main.bip85_derive(1, bytes(32), [0])
 
 
+class EndToEndCompatibilityTests(unittest.TestCase):
+    # Predictable test-only input; never use it to create real secrets.
+    TEST_DICE = "123456" * 16 + "1234"
+    GOLDEN_VECTORS = (
+        (
+            "m/83696968'/39'/0'/12'/0'",
+            "exchange coast boy strong corn stairs vendor tape good local tree rescue",
+        ),
+        (
+            "m/83696968'/39'/0'/24'/0'",
+            "mother law better wall lecture deer vote manual rally repeat patch detail "
+            "key mirror cheap prepare paddle attitude blood autumn destroy phone "
+            "picture output",
+        ),
+        ("m/83696968'/707764'/20'/0'", "+cmXp6twhv80Xk0kQoYk"),
+        ("m/83696968'/707785'/10'/0'", "+dbm>2s+cH"),
+    )
+
+    def test_dice_to_output_vectors_preserve_compatibility(self):
+        dice = main.parse_dice(self.TEST_DICE)
+        master_key, chain_code = main.master_from_dice(dice)
+        wordlist = main.load_wordlist()
+
+        for path, expected in self.GOLDEN_VECTORS:
+            with self.subTest(path=path):
+                _, app, _, levels = main.parse_path(path)
+                entropy = main.bip85_derive(master_key, chain_code, levels)
+                _, _, _, trailing_index = main.APPS[app]
+                params = levels[2:-1] if trailing_index else levels[2:]
+                result = main.compute(
+                    app,
+                    params,
+                    entropy,
+                    wordlist if app == 39 else None,
+                )
+                self.assertEqual(result, expected)
+
+
 class SecretDisplayTests(unittest.TestCase):
     def _run_cli(self, word_count=24, path=None):
         dice = "1" * main.MIN_DICE_ROLLS
