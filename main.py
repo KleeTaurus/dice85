@@ -282,9 +282,11 @@ def print_path_reference():
     print(f"  {paint('SUPPORTED OUTPUTS', '1')}")
     for label, path in PATH_REFERENCE:
         print(f"    {label:<29} {paint(path, '36')}")
-    print("  Password lengths: Base64 20-86; Base85 10-80 characters.")
-    print("  Commands: help = show this guide | new = enter different dice | q = quit")
+    print()
     print("  All path levels must end in ' or h; change the final index for another output.")
+    print("  Password lengths: Base64 20-86; Base85 10-80 characters.")
+    print()
+    print("  Commands: help = show this guide | new = enter different dice | q = quit")
     print(paint(RULE, "2"))
 
 
