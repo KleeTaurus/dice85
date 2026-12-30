@@ -8,10 +8,13 @@ Entropy model (dice-to-seed is a local convention of this tool, not part of BIP8
     Raw entropy    = raw 6-sided dice result string entered by the user (digits 1..6), entropy space 6^N
     Master seed    = SHA256(b"bip85/" + dice_string)          (domain-separated hash)
     Master key     = HMAC-SHA512(key=b"Bitcoin seed", msg=master_seed) -> BIP32 master key + chain code
+    The hash makes the variable-length dice string a fixed-size seed; it does not add entropy.
+    The entropy estimate assumes every roll is fair and independent.
 
 BIP85 derivation (per spec):
     Child key      = BIP32 fully-hardened derivation along m/83696968'/...
     App entropy    = HMAC-SHA512(key=b"bip-entropy-from-k", msg=child_private_key) -> 64 bytes
+    Output entropy is deterministic and cannot contain more information than the original dice.
 
 Output:
     1. Raw entropy (dice string)
@@ -128,12 +131,14 @@ def load_wordlist():
 
 
 def bip39_checksum(ent):
+    # BIP39 appends ENT / 32 leading SHA-256 bits as the checksum (CS).
     bits = len(ent) * 8
     return sha256(ent)[0] >> (8 - bits // 32)
 
 
 def entropy_to_indices(ent):
     cs = bip39_checksum(ent)
+    # Split ENT || CS into 11-bit integers; each integer indexes one of 2048 words.
     bits = "".join(f"{b:08b}" for b in ent) + f"{cs:0{len(ent) * 8 // 32}b}"
     return [int(bits[i:i + 11], 2) for i in range(0, len(bits), 11)]
 
@@ -150,6 +155,8 @@ def parse_dice(text):
     if any(c not in "123456" for c in text):
         raise B85Error("Dice results must be uninterrupted digits 1-6 with no separators")
     if len(text) < MIN_DICE_ROLLS:
+        # log2(6) bits per roll is an estimate, not a guarantee if rolls are biased
+        # or correlated; hashing cannot compensate for weak or predictable input.
         bits = MIN_DICE_ROLLS * math.log2(6)
         raise B85Error(
             f"At least {MIN_DICE_ROLLS} dice rolls are required "
@@ -159,7 +166,10 @@ def parse_dice(text):
 
 
 def master_from_dice(dice):
+    # Prefixing separates this local dice-to-seed convention from other uses of SHA-256.
     seed = sha256(SEED_PREFIX + dice.encode("ascii"))
+    # BIP32 master generation: I = HMAC-SHA512("Bitcoin seed", seed),
+    # with IL the private scalar and IR the initial chain code.
     I = hmac512(b"Bitcoin seed", seed)
     k = int.from_bytes(I[:32], "big")
     if k == 0 or k >= N:
@@ -216,29 +226,42 @@ def parse_path(text):
 # ======================== BIP85 derivation ========================
 def bip85_derive(k, c, nums):
     for i in nums:
-        data = b"\x00" + k.to_bytes(32, "big") + be32(i + 2 ** 31)   # hardened derivation
+        # BIP32 CKDpriv hardened form:
+        # data = 0x00 || ser256(parent key) || ser32(index + 2^31).
+        # The path parser limits i to 31 bits and requires every level hardened.
+        data = b"\x00" + k.to_bytes(32, "big") + be32(i + 2 ** 31)
         I = hmac512(c, data)
+        # Split I into IL (tweak) and IR (child chain code), as in BIP32.
         il, ir = I[:32], I[32:]
         il_int = int.from_bytes(il, "big")
         if il_int >= N:
             raise B85Error("Invalid BIP32 child (left HMAC half is out of range); try a different index")
+        # BIP32 child private key is (IL + parent key) mod curve order.
         k = (il_int + k) % N
         if k == 0:
             raise B85Error("Invalid BIP32 child (derived private key is zero); try a different index")
         c = ir
-    return hmac512(HMAC_KEY, k.to_bytes(32, "big"))                  # 64 bytes of entropy
+    # BIP85 app entropy uses the final child private key serialized to 32 bytes.
+    # These 64 bytes are deterministic output, not 512 bits of newly created entropy.
+    return hmac512(HMAC_KEY, k.to_bytes(32, "big"))
 
 
 # ======================== Application outputs ========================
 def compute(app, params, ent, wl=None):
     if app == 39:
+        # BIP39 accepts 128- or 256-bit entropy here; the rest of the 64-byte
+        # BIP85 result is intentionally not folded into the mnemonic.
         nbytes = {12: 16, 24: 32}[params[1]]
         return entropy_to_mn(ent[:nbytes], wl)
     if app == 707764:
-        return base64.b64encode(ent).decode()[:params[0]]   # 64B -> 88 chars, no padding needed
+        # 64 bytes encode to 88 Base64 characters including two trailing '='.
+        # Supported lengths stop at 86, so the returned password contains no padding.
+        return base64.b64encode(ent).decode()[:params[0]]
     if app == 707785:
         s = ""
         for i in range(0, 64, 4):
+            # Encode each 32-bit big-endian block as exactly five base-85 digits:
+            # 85^5 > 2^32, so every possible block fits without carry between blocks.
             n = int.from_bytes(ent[i:i + 4], "big")
             five = []
             for _ in range(5):
