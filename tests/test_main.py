@@ -2,6 +2,7 @@ import contextlib
 import io
 import os
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest import mock
@@ -94,31 +95,69 @@ class DerivationValidationTests(unittest.TestCase):
 
 
 class SecretDisplayTests(unittest.TestCase):
-    def _run_cli(self, word_count=24):
+    def _run_cli(self, word_count=24, path=None):
         dice = "1" * main.MIN_DICE_ROLLS
-        path = f"m/83696968'/39'/0'/{word_count}'/0'"
+        path = path or f"m/83696968'/39'/0'/{word_count}'/0'"
         output = io.StringIO()
         with mock.patch("builtins.input", side_effect=[dice, path, "q"]), \
                 contextlib.redirect_stdout(output):
             main.main()
         return output.getvalue()
 
-    def test_cli_displays_dice_and_raw_value(self):
+    def _mnemonic_rows(self, output):
+        return [
+            line for line in output.splitlines()
+            if line.startswith("    ") and re.search(r"\d{1,2}\. \w+", line)
+        ]
+
+    def test_cli_shows_checksum_once_and_keeps_results_compact(self):
         output = self._run_cli()
-        self.assertIn("Dice input and raw dice results will be visible", output)
-        self.assertIn("1" * main.MIN_DICE_ROLLS, output)
+        self.assertIn("Dice and generated secrets are visible", output)
+        self.assertIn("CHECKSUM", output)
+        self.assertEqual(output.count("CHECKSUM"), 1)
+        self.assertNotIn("1" * main.MIN_DICE_ROLLS, output)
+        self.assertIn("GENERATED SECRET", output)
+        self.assertIn("BIP85 path", output)
+        self.assertIn("m/83696968'/39'/0'/24'/0'", output)
+        self.assertNotIn("\033[", output)
 
     def test_cli_numbers_12_word_mnemonic_from_one(self):
         output = self._run_cli(word_count=12)
-        for index in range(1, 13):
-            self.assertRegex(output, rf"(?m)^\s+{index}\. \w+$")
-        self.assertNotRegex(output, r"(?m)^\s+13\.")
+        rows = self._mnemonic_rows(output)
+        self.assertEqual(len(rows), 3)
+        self.assertTrue(all(len(re.findall(r"\d{1,2}\. ", row)) == 4 for row in rows))
+        numbers = [int(n) for row in rows for n in re.findall(r"(\d{1,2})\. ", row)]
+        self.assertEqual(numbers, list(range(1, 13)))
 
     def test_cli_numbers_24_word_mnemonic_from_one(self):
         output = self._run_cli()
-        for index in range(1, 25):
-            self.assertRegex(output, rf"(?m)^\s+{index}\. \w+$")
-        self.assertNotRegex(output, r"(?m)^\s+25\.")
+        rows = self._mnemonic_rows(output)
+        self.assertEqual(len(rows), 6)
+        self.assertTrue(all(len(re.findall(r"\d{1,2}\. ", row)) == 4 for row in rows))
+        numbers = [int(n) for row in rows for n in re.findall(r"(\d{1,2})\. ", row)]
+        self.assertEqual(numbers, list(range(1, 25)))
+        column_starts = [
+            [match.start(1) for match in re.finditer(r"\d{1,2}\. (\w+)", row)]
+            for row in rows
+        ]
+        self.assertTrue(all(starts == column_starts[0] for starts in column_starts))
+        self.assertLessEqual(max(map(len, rows)), 68)
+
+    def test_cli_compactly_displays_password_path_and_value(self):
+        output = self._run_cli(path="m/83696968'/707785'/10'/0'")
+        self.assertIn("BIP85 path", output)
+        self.assertIn("m/83696968'/707785'/10'/0'", output)
+        self.assertIn("Base85 Password", output)
+        self.assertIn("GENERATED SECRET", output)
+        self.assertEqual(output.count("CHECKSUM"), 1)
+
+    def test_paint_uses_color_only_for_tty_without_no_color(self):
+        fake_stdout = mock.Mock()
+        fake_stdout.isatty.return_value = True
+        with mock.patch.object(main.sys, "stdout", fake_stdout):
+            self.assertEqual(main.paint("key", "1", "36"), "\033[1;36mkey\033[0m")
+            with mock.patch.dict(os.environ, {"NO_COLOR": ""}):
+                self.assertEqual(main.paint("key", "1", "36"), "key")
 
     def test_show_dice_option_is_removed(self):
         error = io.StringIO()
@@ -144,7 +183,7 @@ class SecretDisplayTests(unittest.TestCase):
             main.main()
 
         self.assertIn("At least 100 dice rolls are required", output.getvalue())
-        self.assertIn("Dice entropy loaded: 100 rolls", output.getvalue())
+        self.assertIn("DICE LOADED  100 rolls", output.getvalue())
 
 
 if __name__ == "__main__":

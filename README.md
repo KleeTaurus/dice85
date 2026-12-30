@@ -32,8 +32,10 @@ python3 main.py
    want. The dice stay cached for more outputs during the session.
 
 Type `help` to show the paths again, `new` to enter different dice, or `q` to
-quit. Results include the complete path; keep it with the dice
-sequence and checksum so you can reproduce the output.
+quit. The checksum is shown once when dice are loaded. Each derived result
+shows its BIP85 path and generated secret; keep the original dice sequence and
+path to reproduce it. Colors are used only in interactive terminals and can
+be disabled with `NO_COLOR`.
 
 Example (illustrative only; **never use these rolls for real secrets**):
 
@@ -50,8 +52,8 @@ Example (illustrative only; **never use these rolls for real secrets**):
      24. <word>
 ```
 
-Mnemonic words are printed one per line with positions numbered from 1, making
-it easier to copy them in the correct order.
+Mnemonic words are printed four per line in fixed-width columns, with positions
+numbered from 1 to make copying and checking their order easier.
 
 ## BIP85 paths
 

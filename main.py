@@ -31,6 +31,7 @@ import hashlib
 import hmac
 import math
 import os
+import sys
 
 # ======================== Constants ========================
 PURPOSE = 83696968                      # ASCII "SEED"
@@ -59,34 +60,10 @@ APPS = {
 
 # Supported BIP85 derivation paths, printed on startup and on 'help'.
 PATH_REFERENCE = [
-    "  HOW TO USE",
-    f"    Enter at least {MIN_DICE_ROLLS} uninterrupted dice results (digits 1-6 only).",
-    "    This provides at least 256 estimated bits assuming fair, independent dice.",
-    "    Dice input and raw dice results are visible in the terminal.",
-    "    Dice entropy stays cached for this session: just enter another path to",
-    "    derive more outputs without retyping the dice. At the path prompt:",
-    "      Enter a complete hardened BIP85 derivation path from the examples below.",
-    "      'new'  -> clear and enter different dice entropy (master entropy)",
-    "      'help' -> show this reference again",
-    "      'q'    -> quit",
-    "",
-    "  PATH FORMAT",
-    "    Purpose: m/83696968' (\"SEED\"); every level must be hardened (' or h).",
-    "    General form: m/83696968'/{app}'/{params}'/{index}'",
-    "    Change the final {index}' to get independent outputs from the same dice.",
-    "",
-    "  SUPPORTED OUTPUTS (the final index is 0 in these examples)",
-    "    12-word English BIP39: m/83696968'/39'/0'/12'/0'",
-    "    24-word English BIP39: m/83696968'/39'/0'/24'/0'",
-    "    20-character Base64 password: m/83696968'/707764'/20'/0'",
-    "    20-character Base85 password: m/83696968'/707785'/20'/0'",
-    "",
-    "  CUSTOM PASSWORD LENGTHS",
-    "    707764'    Base64 Password  m/83696968'/707764'/{pwd_len}'/{index}'",
-    "                                20 <= pwd_len <= 86",
-    "    707785'    Base85 Password  m/83696968'/707785'/{pwd_len}'/{index}'",
-    "                                10 <= pwd_len <= 80",
-    "",
+    ("BIP39 mnemonic (12 words)", "m/83696968'/39'/0'/12'/0'"),
+    ("BIP39 mnemonic (24 words)", "m/83696968'/39'/0'/24'/0'"),
+    ("Base64 password (20 chars)", "m/83696968'/707764'/20'/0'"),
+    ("Base85 password (10 chars)", "m/83696968'/707785'/10'/0'"),
 ]
 
 class B85Error(Exception):
@@ -271,37 +248,77 @@ def compute(app, params, ent, wl=None):
 
 
 # ======================== Console ========================
-W = 80
+RULE = "─" * 68
 
 
-def title(t):
-    print("\n" + "═" * W)
-    print("  " + t)
-    print("═" * W)
+def paint(text, *codes):
+    if (
+        not sys.stdout.isatty()
+        or "NO_COLOR" in os.environ
+        or os.environ.get("TERM") == "dumb"
+    ):
+        return str(text)
+    return f"\033[{';'.join(codes)}m{text}\033[0m"
 
 
-def row(k, v):
-    print(f"  {k:<18}: {v}")
+def title(text):
+    print(f"\n{paint('DICE85', '1', '36')}  {paint(text, '1')}")
+    print(paint(RULE, "2"))
+
+
+def row(label, value, emphasized=False):
+    label_text = paint(f"  {label:<20}", "1", "36")
+    value_text = paint(str(value), "1", "32") if emphasized else str(value)
+    print(f"{label_text} {value_text}")
 
 
 def print_path_reference():
-    title("dice85 · Choose one of four useful BIP85 outputs")
-    for line in PATH_REFERENCE:
-        print(line)
-    print("═" * W)
+    title("QUICK GUIDE")
+    print(f"  1. Enter {MIN_DICE_ROLLS}+ uninterrupted dice results (digits 1-6).")
+    print("     This estimates at least 256 bits if rolls are fair and independent.")
+    print("  2. Enter a complete hardened BIP85 path from the list below.")
+    print("  Dice and generated secrets are visible in this terminal.")
+    print()
+    print(f"  {paint('SUPPORTED OUTPUTS', '1')}")
+    for label, path in PATH_REFERENCE:
+        print(f"    {label:<29} {paint(path, '36')}")
+    print("  Password lengths: Base64 20-86; Base85 10-80 characters.")
+    print("  Commands: help = show this guide | new = enter different dice | q = quit")
+    print("  All path levels must end in ' or h; change the final index for another output.")
+    print(paint(RULE, "2"))
+
+
+def print_result(path, name, app, result):
+    title("DERIVATION RESULT")
+    row("BIP85 path", path, True)
+    print(f"  {paint('GENERATED SECRET', '1', '32')}")
+    print(f"  {paint(name, '1')}")
+    if app == 39:
+        print("  Record the words in their numbered order:")
+        words = result.split()
+        for start in range(0, len(words), 4):
+            cells = []
+            for offset, word in enumerate(words[start:start + 4], start=start + 1):
+                number = paint(f"{offset:>2}.", "1", "36")
+                padding = " " * (10 - len(word))
+                cells.append(f"{number} {paint(word, '1')}{padding}")
+            print(("    " + "  ".join(cells)).rstrip())
+    else:
+        print(f"    {paint(result, '1', '32')}")
+    print(paint(RULE, "2"))
+    print("  Next: enter another path | new: replace dice | help: show paths | q: quit")
 
 
 def main():
-    title("BIP85 · Raw Dice Entropy → SHA256 Master Seed → Deterministic Derivation")
-    print("  Dice input and raw dice results will be visible in the terminal.")
-    print("  Enter dice results once, then derive as many paths as you like in this session.")
+    title("OFFLINE BIP85 DERIVATION")
     print_path_reference()
 
     dice = None
-    chk = None
     while True:
         if dice is None:
-            raw_dice = input("\n  Dice results > ")
+            raw_dice = input(
+                f"\n{paint('Dice results', '1', '36')} [digits 1-6, help, q] > "
+            )
             command = raw_dice.strip().lower()
             if command in ("q", "quit", "exit"):
                 return
@@ -311,16 +328,19 @@ def main():
             try:
                 dice = parse_dice(raw_dice)
             except (B85Error, ValueError) as e:
-                print(f"  [Input error] {e}")
+                print(f"  {paint('INPUT ERROR', '1', '31')}  {e}")
                 continue
-            chk = sha256(dice.encode("ascii")).hex()[:8]
-            print(f"  Dice entropy loaded: {len(dice)} rolls, checksum {chk}")
+            checksum = sha256(dice.encode("ascii")).hex()[:8]
+            bits = len(dice) * math.log2(6)
+            print(
+                f"\n  {paint('DICE LOADED', '1', '32')}  "
+                f"{len(dice)} rolls | ≈{bits:.1f} estimated bits"
+            )
+            print(f"  {paint('CHECKSUM', '1', '36')}  {paint(checksum, '1', '32')}")
 
-        try:
-            print(f"  [Cached dice: {len(dice)} rolls, checksum {chk}; 'new' to change, 'q' to quit]")
-            raw_path = input("  Derivation path > ").strip()
-        except (KeyboardInterrupt, EOFError):
-            raise
+        raw_path = input(
+            f"\n{paint('BIP85 path', '1', '36')} [help/new/q] > "
+        ).strip()
         if raw_path.lower() in ("q", "quit", "exit"):
             return
         if raw_path.lower() in ("help", "?", "h"):
@@ -328,7 +348,6 @@ def main():
             continue
         if raw_path.lower() in ("new", "reset", "dice", "d", "r"):
             dice = None
-            chk = None
             print("  Dice entropy cleared. Enter new dice results.")
             continue
         if not raw_path:
@@ -344,26 +363,10 @@ def main():
             param_slice = nums[2:-1] if trailing_index else nums[2:]
             result = compute(app, param_slice, ent, wl)
         except (B85Error, ValueError) as e:
-            print(f"  [Input error] {e}")
+            print(f"  {paint('INPUT ERROR', '1', '31')}  {e}")
             continue
 
-        bits = len(dice) * math.log2(6)
-
-        title("Derivation Result")
-        row("1 Raw entropy", dice)
-        row("  Entropy space", f"6^{len(dice)} ≈ {bits:.1f} bits")
-        row("2 Checksum", f"{chk}   = SHA256(raw dice string)[0:4]")
-        row("3 Derivation path", path)
-        print("  " + "─" * (W - 4))
-        print(f"  4 {name}")
-        if app == 39:
-            for index, word in enumerate(result.split(), start=1):
-                print(f"     {index}. {word}")
-        else:
-            print("     " + result)
-        print("═" * W)
-        print("  Back up: dice string + full derivation path + checksum (all three are required)")
-        print("  Next: enter another full path, 'new' for different dice, or 'help' for path formats\n")
+        print_result(path, name, app, result)
 
 
 def _self_test():
