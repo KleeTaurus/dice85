@@ -10,6 +10,7 @@ Guidance for coding agents working in this repository.
 - BIP39 wordlist: `english.txt` (English only, 2048 words; SHA-256 pinned in `main.py`)
 - Tests: `tests/test_main.py` (`unittest`)
 - Docs: `README.md`, `SECURITY.md`, `CONTRIBUTING.md`
+- Security audit standard: `docs/SECURITY_AUDIT.md`
 
 ## Commands
 
@@ -53,6 +54,12 @@ CI (`.github/workflows/tests.yml`) runs the unittest suite and `main.py --self-t
   - Be mindful that dice and derived secrets are intentionally shown in the terminal; avoid accidental extra exposure (debug prints, exception messages containing secrets).
 - **Error handling:** user-facing validation failures should raise `B85Error` with a clear message; CLI catches `B85Error`/`ValueError` and reprompts.
 - **Style:** follow the existing small, explicit, single-file structure and naming. Prefer focused helpers and direct tests over abstractions. No formatter/linter config is checked in; match surrounding code.
+
+## Security audits
+
+- For a requested security audit, cryptographic review, or release-readiness assessment, read and follow [`docs/SECURITY_AUDIT.md`](docs/SECURITY_AUDIT.md).
+- Perform a focused review against that standard when changing cryptographic, entropy-processing, secret-handling, or output-generation code. Complete a full source-code audit before each release.
+- Write security findings in English. During an audit, report findings without changing code unless the user separately asks for fixes.
 
 ## Test expectations
 
