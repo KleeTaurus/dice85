@@ -63,7 +63,7 @@ PATH_REFERENCE = [
     ("BIP39 mnemonic (12 words)", "m/83696968'/39'/0'/12'/0'"),
     ("BIP39 mnemonic (24 words)", "m/83696968'/39'/0'/24'/0'"),
     ("Base64 password (20 chars)", "m/83696968'/707764'/20'/0'"),
-    ("Base85 password (10 chars)", "m/83696968'/707785'/10'/0'"),
+    ("Base85 password (16 chars)", "m/83696968'/707785'/16'/0'"),
 ]
 
 class B85Error(Exception):
@@ -261,6 +261,24 @@ def paint(text, *codes):
     return f"\033[{';'.join(codes)}m{text}\033[0m"
 
 
+def paint_password(text):
+    colors = []
+    for char in text:
+        if char.isdigit():
+            color = "32"
+        elif char.isupper():
+            color = "31"
+        elif char.islower():
+            color = "30"
+        else:
+            color = "34"
+        if colors and colors[-1][0] == color:
+            colors[-1] = (color, colors[-1][1] + char)
+        else:
+            colors.append((color, char))
+    return "".join(paint(segment, color) for color, segment in colors)
+
+
 def title(text):
     print(f"\n{paint('DICE85', '1', '36')}  {paint(text, '1')}")
     print(paint(RULE, "2"))
@@ -306,7 +324,7 @@ def print_result(path, name, app, result):
                 cells.append(f"{number} {paint(word, '1')}{padding}")
             print(("    " + "  ".join(cells)).rstrip())
     else:
-        print(f"    {paint(result, '1', '32')}")
+        print(f"    {paint_password(result)}")
     print(paint(RULE, "2"))
     print("  Next: enter another path | new: replace dice | help: show paths | q: quit")
 

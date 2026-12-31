@@ -197,6 +197,21 @@ class SecretDisplayTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {"NO_COLOR": ""}):
                 self.assertEqual(main.paint("key", "1", "36"), "key")
 
+    def test_password_colors_special_uppercase_lowercase_and_digits(self):
+        fake_stdout = mock.Mock()
+        fake_stdout.isatty.return_value = True
+        with mock.patch.object(main.sys, "stdout", fake_stdout):
+            self.assertEqual(
+                main.paint_password("!Ab12c"),
+                "\033[34m!\033[0m"
+                "\033[31mA\033[0m"
+                "\033[30mb\033[0m"
+                "\033[32m12\033[0m"
+                "\033[30mc\033[0m",
+            )
+            with mock.patch.dict(os.environ, {"NO_COLOR": ""}):
+                self.assertEqual(main.paint_password("!Ab12c"), "!Ab12c")
+
     def test_show_dice_option_is_removed(self):
         error = io.StringIO()
         with self.assertRaises(SystemExit):
