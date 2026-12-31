@@ -20,8 +20,12 @@ secrets. The terminal, operating system, or another local process may observe
 them. Use an offline, trusted machine for real secrets. The software does not
 erase Python objects or process memory after use.
 
-Test vectors verify BIP85 derivation behavior; they do not prove the security of
-the dice-to-seed convention, implementation, runtime, or device.
+The regression suite includes fixed, synthetic end-to-end dice-to-output
+vectors. These detect compatibility changes, but do not independently establish
+the correctness or security of the project-specific dice-to-seed convention.
+The `--self-test` checks BIP85 derivation against public vectors from a known
+BIP32 master key; it does not test the dice-to-seed conversion. Neither test
+set proves the security of the implementation, runtime, or device.
 
 ## Reporting a vulnerability
 

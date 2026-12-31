@@ -11,7 +11,7 @@ Enter dice once, then choose one of four outputs:
 1. 12-word English BIP39 mnemonic
 2. 24-word English BIP39 mnemonic
 3. 20-character Base64 password
-4. 20-character Base85 password
+4. 16-character Base85 password
 
 Enter the complete BIP85 derivation path for the output you want. The examples
 below use index `0`; use a different final index for an independent output
@@ -34,8 +34,10 @@ python3 main.py
 Type `help` to show the paths again, `new` to enter different dice, or `q` to
 quit. The checksum is shown once when dice are loaded. Each derived result
 shows its BIP85 path and generated secret; keep the original dice sequence and
-path to reproduce it. Colors are used only in interactive terminals and can
-be disabled with `NO_COLOR`.
+path to reproduce it. In terminals that support color, password characters are
+colored by class: special characters blue, uppercase letters red, lowercase
+letters black, and digits green. Colors are disabled for non-TTY output,
+`TERM=dumb`, or when `NO_COLOR` is set.
 
 Example (illustrative only; **never use these rolls for real secrets**):
 
@@ -105,10 +107,15 @@ python3 -m unittest discover -s tests -v
 
 The tests include fixed, synthetic dice-to-output vectors to detect accidental
 changes to deterministic outputs. These predictable fixtures are test-only and
-must never be used for real secrets.
+must never be used for real secrets. The end-to-end regression vectors cover
+the dice-to-output convention for compatibility, but are not an independent
+correctness or security validation of that convention. The `--self-test` uses
+public BIP85 vectors to check the BIP85 derivation layer; it starts from a
+known BIP32 master key and does not check the dice-to-seed conversion.
+The published vectors and application examples are in the
+[BIP-0085 specification](https://github.com/bitcoin/bips/blob/master/bip-0085.mediawiki).
 
-GitHub Actions runs tests on Python 3.8, 3.11, and 3.15. Test vectors cover the
-BIP85 output layer; they do not verify the dice-to-seed convention.
+GitHub Actions runs tests on Python 3.8, 3.11, and 3.15.
 
 ## Security notes
 
