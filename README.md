@@ -34,10 +34,10 @@ python3 main.py
 Type `help` to show the paths again, `new` to enter different dice, or `q` to
 quit. The checksum is shown once when dice are loaded. Each derived result
 shows its BIP85 path and generated secret; keep the original dice sequence and
-path to reproduce it. In terminals that support color, password characters are
-colored by class: special characters blue, uppercase letters red, lowercase
-letters black, and digits green. Colors are disabled for non-TTY output,
-`TERM=dumb`, or when `NO_COLOR` is set.
+path to reproduce it. In terminals that support color, password characters use
+a white background and are colored by class: special characters blue,
+uppercase letters red, lowercase letters black, and digits green. Colors are
+disabled for non-TTY output, `TERM=dumb`, or when `NO_COLOR` is set.
 
 Example (illustrative only; **never use these rolls for real secrets**):
 

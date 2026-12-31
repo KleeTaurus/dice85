@@ -265,18 +265,18 @@ def paint_password(text):
     colors = []
     for char in text:
         if char.isdigit():
-            color = "32"
+            color = ("32", "47")
         elif char.isupper():
-            color = "31"
+            color = ("31", "47")
         elif char.islower():
-            color = "30"
+            color = ("30", "47")
         else:
-            color = "34"
+            color = ("34", "47")
         if colors and colors[-1][0] == color:
             colors[-1] = (color, colors[-1][1] + char)
         else:
             colors.append((color, char))
-    return "".join(paint(segment, color) for color, segment in colors)
+    return "".join(paint(segment, *color) for color, segment in colors)
 
 
 def title(text):

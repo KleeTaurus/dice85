@@ -203,11 +203,11 @@ class SecretDisplayTests(unittest.TestCase):
         with mock.patch.object(main.sys, "stdout", fake_stdout):
             self.assertEqual(
                 main.paint_password("!Ab12c"),
-                "\033[34m!\033[0m"
-                "\033[31mA\033[0m"
-                "\033[30mb\033[0m"
-                "\033[32m12\033[0m"
-                "\033[30mc\033[0m",
+                "\033[34;47m!\033[0m"
+                "\033[31;47mA\033[0m"
+                "\033[30;47mb\033[0m"
+                "\033[32;47m12\033[0m"
+                "\033[30;47mc\033[0m",
             )
             with mock.patch.dict(os.environ, {"NO_COLOR": ""}):
                 self.assertEqual(main.paint_password("!Ab12c"), "!Ab12c")
