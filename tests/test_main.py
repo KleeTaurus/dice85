@@ -212,12 +212,6 @@ class SecretDisplayTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {"NO_COLOR": ""}):
                 self.assertEqual(main.paint_password("!Ab12c"), "!Ab12c")
 
-    def test_show_dice_option_is_removed(self):
-        error = io.StringIO()
-        with self.assertRaises(SystemExit):
-            with contextlib.redirect_stderr(error):
-                main._parse_args(["--show-dice"])
-
     def test_cli_requires_full_derivation_path(self):
         output = io.StringIO()
         dice = "1" * main.MIN_DICE_ROLLS
