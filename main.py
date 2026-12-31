@@ -17,10 +17,9 @@ BIP85 derivation (per spec):
     Output entropy is deterministic and cannot contain more information than the original dice.
 
 Output:
-    1. Raw entropy (dice string)
-    2. Raw entropy checksum (first 8 hex chars of SHA256 of the raw dice string; path-independent)
-    3. Derivation path
-    4. Result (12/24-word English BIP39 mnemonic or Base64/Base85 password)
+    1. Raw entropy checksum (first 8 hex chars of SHA256 of the raw dice string; path-independent)
+    2. Derivation path
+    3. Result (12/24-word English BIP39 mnemonic or Base64/Base85 password)
 
 Usage:
     python3 main.py
@@ -445,19 +444,13 @@ def _parse_args(argv=None):
         action="store_true",
         help="verify the supported BIP85 output test vectors and exit",
     )
-    parser.add_argument(
-        "command",
-        nargs="?",
-        choices=("self-test", "test"),
-        help=argparse.SUPPRESS,
-    )
     return parser.parse_args(argv)
 
 
 if __name__ == "__main__":
     try:
         args = _parse_args()
-        if args.self_test or args.command:
+        if args.self_test:
             _self_test()
         else:
             main()
