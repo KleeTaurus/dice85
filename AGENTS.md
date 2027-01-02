@@ -2,6 +2,14 @@
 
 Guidance for coding agents working in this repository.
 
+## Top priority: correctness and security
+
+Correctness and security are the project's highest priorities. Do not trade
+them for convenience, speed, compatibility, or adherence to a lower-priority
+repository guideline. If repository guidance conflicts with correctness or
+security, prioritize correctness and security. For ambiguous security-sensitive
+behavior, do not guess; investigate or ask for clarification before proceeding.
+
 ## Project overview
 
 `dice85` is a small, offline, pure-Python (stdlib only, no third-party dependencies) CLI that derives deterministic BIP85 outputs from physical six-sided dice.
