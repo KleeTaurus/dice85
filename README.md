@@ -156,23 +156,16 @@ GitHub Actions runs tests on Python 3.8, 3.11, and 3.15.
 
 ## Security notes
 
-- Roll fair, independent dice and preserve the exact order. The program
-  requires at least 100 rolls (about 258.5 estimated bits) before deriving any
-  output; the entropy estimate depends on the dice being fair and independent.
-- The dice sequence determines an internal 24-word BIP39 base mnemonic (not
-  displayed) and therefore every derived secret. Protect the dice sequence as
-  you would a wallet backup; there is no passphrase layer.
-- The checksum detects transcription mistakes; it is not cryptographic
-  authentication.
-- Dice entry and the raw dice value are visible in the terminal. A compromised
-  operating system, terminal, keylogger, or other local observer may also see
-  them. Derived secrets are printed in the terminal.
-- Use an offline, trusted machine for real secrets. Do not commit dice strings,
-  mnemonics, or passwords to git or cloud storage.
-- Verify important outputs with another trusted BIP85 implementation when
-  possible (see above). This project has not received an independent security
-  audit and does not claim side-channel resistance.
-- See [SECURITY.md](SECURITY.md) for limitations and reporting guidance.
+- Roll fair, independent dice and preserve the exact order; the 100-roll
+  minimum (~258.5 estimated bits) assumes fair, independent dice.
+- Protect the exact dice sequence plus derivation path/index as you would a
+  wallet backup; there is no passphrase layer. The checksum detects
+  transcription mistakes, not tampering.
+- Do not commit dice strings, mnemonics, or passwords to git or cloud storage.
+- Verify important outputs with another trusted BIP85 implementation (see
+  above).
+- See [SECURITY.md](SECURITY.md) for the threat model, limitations, and
+  vulnerability reporting guidance.
 
 ## License
 

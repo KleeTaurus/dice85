@@ -8,14 +8,11 @@ does not make weak, biased, recorded, or compromised dice results secure.
 Use independent fair rolls, preserve their exact order, and keep the sequence
 and derived outputs secret.
 
-The dice-to-root-key conversion follows `iancoleman/bip39`'s "24 Words" hash
-mode: map dice `6` to `0`, take `SHA256` of the clean ASCII dice string as
-24-word BIP39 entropy, derive the BIP39 seed with PBKDF2-HMAC-SHA512 (2048
-rounds, empty passphrase), then generate the BIP32 master key. This front-end
-convention is not part of BIP85 itself, but uses a standard BIP39 mnemonic and
-BIP32 root key so outputs can be cross-checked with other BIP85 tools. The
-intermediate 24-word mnemonic is internal and not displayed; the dice sequence
-determines all derived secrets.
+The dice-to-root-key chain follows `iancoleman/bip39`'s "24 Words" hash mode
+(see [How it works](README.md#how-it-works)). This front-end convention is not
+part of BIP85 itself, but yields a standard BIP39/BIP32 root key so outputs can
+be cross-checked with other BIP85 tools. The intermediate 24-word mnemonic is
+internal and not displayed; the dice sequence determines all derived secrets.
 
 Current derivation and output paths do not calculate secp256k1 curve points.
 The project has not received an independent security audit and does not claim
@@ -26,14 +23,6 @@ Dice input and the raw dice value are visible in the terminal, as are derived
 secrets. The terminal, operating system, or another local process may observe
 them. Use an offline, trusted machine for real secrets. The software does not
 erase Python objects or process memory after use.
-
-The regression suite includes fixed, synthetic end-to-end dice-to-output
-vectors cross-checked with `iancoleman/bip39` JS. The `--self-test` checks the
-dice-to-root-key chain against those synthetic vectors and iancoleman's
-published BIP39-to-BIP85 test vector, and checks BIP85 derivation against
-public vectors from a known BIP32 master key. These detect compatibility and
-parity changes, but do not independently establish the security of the
-implementation, runtime, or device.
 
 ## Reporting a vulnerability
 
