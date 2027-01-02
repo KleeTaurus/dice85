@@ -23,39 +23,53 @@ from the same dice. You can also choose a different password length in the path.
 python3 main.py
 ```
 
-1. At `Dice results >`, enter one uninterrupted string of digits `1`–`6`.
-   Do not include spaces or separators. At least 100 rolls are required,
-   providing about 258.5 estimated bits assuming fair, independent dice.
-   The dice input and raw value are visible in the terminal.
-2. Compare the displayed 8-character checksum with your backup record.
-3. At `Derivation path >`, enter the complete BIP85 path for the output you
-   want. The dice stay cached for more outputs during the session.
+1. The startup quick guide lists the four supported output paths. At
+   `Dice results [digits 1-6, help, q] >`, enter one uninterrupted string of
+   digits `1`–`6`. Do not include spaces or separators. At least 100 rolls are
+   required, providing about 258.5 estimated bits assuming fair, independent
+   dice. The dice input is visible in the terminal as you enter it.
+2. After loading, the program displays the roll count, estimated bits, and
+   8-character checksum. Compare the checksum with your backup record.
+3. At `BIP85 path [help/new/q] >`, enter the complete BIP85 path for the output
+   you want. The dice stay cached for more outputs during the session.
 
-Type `help` to show the paths again, `new` to enter different dice, or `q` to
-quit. The checksum is shown once when dice are loaded. Each derived result
-shows its BIP85 path and generated secret; keep the original dice sequence and
-path to reproduce it. In terminals that support color, password characters use
-a white background and are colored by class: special characters blue,
-uppercase letters red, lowercase letters black, and digits green. Colors are
-disabled for non-TTY output, `TERM=dumb`, or when `NO_COLOR` is set.
+At either prompt, type `help` to show the guide or `q` to quit. At the path
+prompt, type `new` to clear the cached dice and enter different ones. The
+checksum is shown once when dice are loaded. Each derived result is headed
+`DERIVATION RESULT` and shows its BIP85 path and generated secret; mnemonic
+words are numbered in four-column rows. Keep the original dice sequence and
+path to reproduce an output.
+
+In terminals that support color, password
+characters use a white background and are colored by class: special characters
+blue, uppercase letters red, lowercase letters black, and digits green. Colors
+are disabled for non-TTY output, `TERM=dumb`, or when `NO_COLOR` is set.
 
 Example (illustrative only; **never use these rolls for real secrets**):
 
 ```text
-  Dice results > <one continuous string of 100+ digits from 1 through 6>
-  Dice entropy loaded: 100 rolls, checksum a1b2c3d4
-  Derivation path > m/83696968'/39'/0'/24'/0'
-  ...
-  3 Derivation path  : m/83696968'/39'/0'/24'/0'
-  4 BIP39 Mnemonic
-     1. <word>
-     2. <word>
-     ...
-     24. <word>
+  Dice results [digits 1-6, help, q] > 1364425153614643655116446456155413636611254263426224224262643132641221634431511161236436412523633664
+  DICE LOADED  100 rolls | ≈258.5 estimated bits
+  CHECKSUM  100ce070
+  BIP85 path [help/new/q] > m/83696968'/39'/0'/24'/0'
+
+DICE85  DERIVATION RESULT
+  BIP85 path           m/83696968'/39'/0'/24'/0'
+  GENERATED SECRET
+  BIP39 Mnemonic
+  Record the words in their numbered order:
+     1. side         2. harsh        3. chronic      4. mother
+     5. legend       6. imitate      7. crazy        8. warrior
+     9. pluck       10. absent      11. cook        12. kick
+    13. ethics      14. vapor       15. valid       16. harbor
+    17. ranch       18. festival    19. mad         20. kick
+    21. exclude     22. shoulder    23. just        24. elevator
+  Next: enter another path | new: replace dice | help: show paths | q: quit
 ```
 
-Mnemonic words are printed four per line in fixed-width columns, with positions
-numbered from 1 to make copying and checking their order easier.
+The dice sequence and corresponding mnemonic are fixed synthetic values shown
+to demonstrate the actual CLI output. They are predictable and reproducible;
+never use either for real secrets.
 
 ## BIP85 paths
 
@@ -75,25 +89,34 @@ remain the same when restoring an output.
 
 ## How it works
 
-The dice string is mapped to a master seed using this project-specific
-convention:
+The dice-to-root-key chain follows the `24 Words` hash mode of
+[iancoleman/bip39](https://github.com/iancoleman/bip39) (Dice entropy type,
+PBKDF2 2048 rounds, empty BIP39 passphrase):
 
 ```text
-SHA256("bip85/" + dice_string)
+clean_dice    = dice_string.replace("6", "0")          # base-6 symbols 0..5
+base_entropy  = SHA256(clean_dice.encode("ascii"))     # 32 bytes
+base_mnemonic = 24-word English BIP39 mnemonic (internal, not displayed)
+seed          = PBKDF2-HMAC-SHA512(NFKD(base_mnemonic), b"mnemonic", 2048, 64)
+master_key    = HMAC-SHA512(b"Bitcoin seed", seed)     # BIP32 master key
+→ BIP85 hardened derivation along the requested path
 ```
 
-That seed is used as the BIP32 master seed, then BIP85 derives the requested
-output. This dice-to-seed convention is **not part of BIP85** and is not
-compatible with a BIP85 setup based on a BIP39 mnemonic.
+This front-end convention is **not part of BIP85 itself**, but it produces a
+standard BIP32 root key from a standard BIP39 mnemonic, so BIP85 outputs can be
+independently reproduced by other BIP85 implementations. The intermediate
+24-word mnemonic is deliberately not shown (to keep the dice-centric workflow
+unambiguous); it is reproducible via the helpers in `main.py` when needed, and
+the backup remains the exact dice sequence plus the derivation path/index.
 
 `english.txt` is the BIP39 English wordlist (2048 words), sourced from the
 [MIT-licensed BIP-0039 specification](https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt).
 Its SHA-256 digest is pinned in the source and checked before use; a missing or
-modified wordlist prevents mnemonic generation.
+modified wordlist prevents any derivation.
 
 ## Verification
 
-Run the supported-output test vectors:
+Run the built-in check vectors:
 
 ```bash
 python3 main.py --self-test
@@ -105,34 +128,44 @@ Run the regression tests:
 python3 -m unittest discover -s tests -v
 ```
 
-The tests include fixed, synthetic dice-to-output vectors to detect accidental
-changes to deterministic outputs. These predictable fixtures are test-only and
-must never be used for real secrets. The end-to-end regression vectors cover
-the dice-to-output convention for compatibility, but are not an independent
-correctness or security validation of that convention. The `--self-test` uses
-public BIP85 vectors to check the BIP85 derivation layer; it starts from a
-known BIP32 master key and does not check the dice-to-seed conversion.
-The published vectors and application examples are in the
+The `--self-test` checks the dice-to-root-key chain against synthetic vectors
+cross-checked with `iancoleman/bip39` JS, checks iancoleman's published
+`install scatter ...` BIP39-to-BIP85 root-key vector, and checks the supported
+BIP85 outputs against the public vectors in the
 [BIP-0085 specification](https://github.com/bitcoin/bips/blob/master/bip-0085.mediawiki).
+The regression suite includes fixed, synthetic dice-to-output vectors to detect
+accidental changes to deterministic outputs. These predictable fixtures are
+test-only and must never be used for real secrets; passing tests do not prove
+the security of the implementation, runtime, or device.
+
+### Independent cross-check with iancoleman/bip39
+
+For important outputs, verify with the offline standalone version of
+[iancoleman/bip39](https://iancoleman.io/bip39/):
+
+1. Tick **Show entropy details**, enter the exact same dice string, select
+   **Dice [1-6]**, **Mnemonic Length = 24 Words**, **PBKDF2 rounds = 2048**,
+   and leave the BIP39 passphrase empty.
+2. Tick **Show BIP85**, choose **BIP39** / **English** / 12 or 24 words / the
+   same index, and compare the child mnemonic with `dice85`.
+3. To verify a Base64/Base85 password, choose **Hex** in iancoleman with
+   **Bytes = 64** and the same index; its 64-byte entropy is identical to the
+   entropy that `dice85` Base64/Base85-encodes.
 
 GitHub Actions runs tests on Python 3.8, 3.11, and 3.15.
 
 ## Security notes
 
-- Roll fair, independent dice and preserve the exact order. The program
-  requires at least 100 rolls (about 258.5 estimated bits) before deriving any
-  output; the entropy estimate depends on the dice being fair and independent.
-- The checksum detects transcription mistakes; it is not cryptographic
-  authentication.
-- Dice entry and the raw dice value are visible in the terminal. A compromised
-  operating system, terminal, keylogger, or other local observer may also see
-  them. Derived secrets are printed in the terminal.
-- Use an offline, trusted machine for real secrets. Do not commit dice strings,
-  mnemonics, or passwords to git or cloud storage.
-- Verify important outputs with another trusted BIP85 implementation when
-  possible. This project has not received an independent security audit and
-  does not claim side-channel resistance.
-- See [SECURITY.md](SECURITY.md) for limitations and reporting guidance.
+- Roll fair, independent dice and preserve the exact order; the 100-roll
+  minimum (~258.5 estimated bits) assumes fair, independent dice.
+- Protect the exact dice sequence plus derivation path/index as you would a
+  wallet backup; there is no passphrase layer. The checksum detects
+  transcription mistakes, not tampering.
+- Do not commit dice strings, mnemonics, or passwords to git or cloud storage.
+- Verify important outputs with another trusted BIP85 implementation (see
+  above).
+- See [SECURITY.md](SECURITY.md) for the threat model, limitations, and
+  vulnerability reporting guidance.
 
 ## License
 
