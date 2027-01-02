@@ -19,10 +19,10 @@ An audit is review and reporting work. Do not modify code during an audit unless
 Review the implementation from the dice string accepted by the program through each supported output. Assess:
 
 - Input parsing, validation, character encoding, length checks, and any entropy estimates or security claims made by the code.
-- The project-specific dice-to-seed conversion, including domain separation, hashing, and seed handling.
+- The iancoleman-aligned dice-to-root-key conversion: `6`→`0` normalization, SHA-256, internal 24-word BIP39 mnemonic, PBKDF2-HMAC-SHA512 seed derivation, and BIP32 master-key generation.
 - BIP32 master-key generation and child derivation, hardened path parsing, index boundaries, and invalid-key handling.
 - BIP85 application entropy derivation and conformance to the supported BIP85 paths.
-- BIP39 entropy sizing, checksum construction, wordlist integrity, and mnemonic encoding.
+- BIP39 entropy sizing, checksum construction, wordlist integrity (including its effect on all outputs via the internal base mnemonic), and mnemonic encoding.
 - Base64 and Base85 encoding, truncation, parameter validation, output bias, and effective output entropy.
 - Error handling and any code behavior that stores, logs, transmits, or unintentionally exposes dice or derived secrets.
 - Deterministic compatibility, regression risks, and behavior that could produce incorrect or weaker outputs than the implementation claims.
@@ -43,28 +43,29 @@ These exclusions do not permit unsupported assurances. Treat input quality as an
 ## Review method
 
 1. Establish the current implementation, supported outputs, documented assumptions, and the exact code or release being reviewed.
-2. Trace the relevant data flow from parsed input through seed generation and derivation to the final output.
+2. Trace the relevant data flow from parsed input through the internal base mnemonic and seed derivation to the final output.
 3. Check each standard-based implementation against the applicable primary specification and public test vectors:
    - [BIP32](https://github.com/bitcoin/bips/blob/master/bip-0032.mediawiki)
    - [BIP39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki)
    - [BIP85](https://github.com/bitcoin/bips/blob/master/bip-0085.mediawiki)
-4. Keep project-specific conventions distinct from standards. In particular, the dice-to-seed conversion is a `dice85` convention, not a BIP85 input method.
+   - For the front-end dice-to-root-key chain, [iancoleman/bip39](https://github.com/iancoleman/bip39) v0.5.6 "24 Words" hash mode (Dice entropy type, `6`→`0`, PBKDF2 2048 rounds, empty BIP39 passphrase).
+4. Keep front-end conventions distinct from standards. The dice-to-root-key chain follows `iancoleman/bip39`, not a custom `dice85` scheme, but it is still not a BIP85 input method; verify parity with iancoleman's implementation as well as the BIP specifications.
 5. Analyze information loss, bounds, truncation, and effective entropy from the actual transformations. Do not equate output character count with security strength, and do not claim that hashing or deterministic derivation creates entropy.
-6. Run relevant focused tests, then the repository's regression suite and `python3 main.py --self-test` when practical. Explain what each test establishes and what it does not.
-7. Treat fixed end-to-end vectors as compatibility evidence, not independent proof that a project-specific conversion is secure or that the cryptographic implementation is defect-free.
+6. Run relevant focused tests, then the repository's regression suite and `python3 main.py --self-test` when practical. Explain what each test establishes and what it does not. The self-test checks the dice-to-root-key chain and supported BIP85 outputs against synthetic and published vectors; passing tests do not establish security.
+7. Treat fixed end-to-end vectors as compatibility and parity evidence, not independent proof that the dice-to-root-key conversion is secure or that the cryptographic implementation is defect-free.
 8. Use only public vectors and synthetic values. Never reproduce real user dice, mnemonics, keys, or passwords in findings, examples, logs, or reports.
 
 ## Scheme-level security rationale
 
 Assess scheme design separately from implementation correctness and out-of-scope assumptions. The following is the project's intended security model, not a pre-approved audit result:
 
-- With 100 fair, independent six-sided rolls, the input has an estimated 258.5 bits of entropy. The program's SHA-256 dice-to-seed step produces a 256-bit digest; it does not add entropy.
-- BIP32 and BIP85 provide the deterministic derivation structure after that project-specific dice-to-seed step. Their use is based on the usual assumptions about the security of the specified algorithms and their cryptographic primitives.
+- With 100 fair, independent six-sided rolls, the input has an estimated 258.5 bits of entropy. SHA-256 of the cleaned dice string produces a 256-bit digest that becomes a standard 24-word BIP39 mnemonic; PBKDF2-HMAC-SHA512 (2048 rounds, empty passphrase) stretches that mnemonic into a 64-byte BIP39 seed. Neither step adds entropy.
+- BIP32 and BIP85 provide the deterministic derivation structure after that iancoleman-aligned dice-to-root-key step. Their use is based on the usual assumptions about the security of the specified algorithms and their cryptographic primitives.
 - A 24-word BIP39 mnemonic represents 256 bits of input entropy; a 12-word mnemonic represents 128 bits. Password security depends on the selected length and actual encoding/truncation, and must not be inferred from the 64-byte BIP85 result alone.
 
 Under the stated input and primitive assumptions, this is a conventional, reasonable design model. An auditor may conclude that the scheme is suitable for its intended use when the evidence supports that conclusion and the implementation review finds no blocking issue. This conditional assessment is not a proof of absolute security and does not establish that the code correctly implements the design.
 
-Comparisons with other established dice-to-seed workflows may help explain the design rationale, but do not by themselves prove equivalence or security. Compare the actual transformations and assumptions, and avoid claims that a hypothetical flaw must affect both systems identically.
+Comparisons with other established dice-to-root-key workflows may help explain the design rationale, but do not by themselves prove equivalence or security. In particular, mapping `6`→`0` before SHA-256 is an input convention inherited from `iancoleman/bip39`'s base-6 normalization, not a security improvement over hashing the raw dice string (as in Coldcard's `docs/rolls.py`): under uniform dice both are equally strong, but they produce different outputs. Compare the actual transformations and assumptions, and avoid claims that a hypothetical flaw must affect both systems identically.
 
 ## Assessing and communicating conclusions
 
