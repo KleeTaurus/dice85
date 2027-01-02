@@ -8,12 +8,19 @@ does not make weak, biased, recorded, or compromised dice results secure.
 Use independent fair rolls, preserve their exact order, and keep the sequence
 and derived outputs secret.
 
-The dice-to-master-seed conversion is a project-specific convention, not a
-BIP85 standard input method. Current derivation and output paths do not
-calculate secp256k1 curve points. The project has not received an independent
-security audit and does not claim side-channel resistance. It may be
-unsuitable where hardware isolation or a formally reviewed cryptographic
-implementation is required.
+The dice-to-root-key conversion follows `iancoleman/bip39`'s "24 Words" hash
+mode: map dice `6` to `0`, take `SHA256` of the clean ASCII dice string as
+24-word BIP39 entropy, derive the BIP39 seed with PBKDF2-HMAC-SHA512 (2048
+rounds, empty passphrase), then generate the BIP32 master key. This front-end
+convention is not part of BIP85 itself, but uses a standard BIP39 mnemonic and
+BIP32 root key so outputs can be cross-checked with other BIP85 tools. The
+intermediate 24-word mnemonic is internal and not displayed; the dice sequence
+determines all derived secrets.
+
+Current derivation and output paths do not calculate secp256k1 curve points.
+The project has not received an independent security audit and does not claim
+side-channel resistance. It may be unsuitable where hardware isolation or a
+formally reviewed cryptographic implementation is required.
 
 Dice input and the raw dice value are visible in the terminal, as are derived
 secrets. The terminal, operating system, or another local process may observe
@@ -21,11 +28,12 @@ them. Use an offline, trusted machine for real secrets. The software does not
 erase Python objects or process memory after use.
 
 The regression suite includes fixed, synthetic end-to-end dice-to-output
-vectors. These detect compatibility changes, but do not independently establish
-the correctness or security of the project-specific dice-to-seed convention.
-The `--self-test` checks BIP85 derivation against public vectors from a known
-BIP32 master key; it does not test the dice-to-seed conversion. Neither test
-set proves the security of the implementation, runtime, or device.
+vectors cross-checked with `iancoleman/bip39` JS. The `--self-test` checks the
+dice-to-root-key chain against those synthetic vectors and iancoleman's
+published BIP39-to-BIP85 test vector, and checks BIP85 derivation against
+public vectors from a known BIP32 master key. These detect compatibility and
+parity changes, but do not independently establish the security of the
+implementation, runtime, or device.
 
 ## Reporting a vulnerability
 

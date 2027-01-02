@@ -4,11 +4,15 @@ dice85 -- BIP85 deterministic entropy from physical 6-sided dice.
 
 Pure Python standard library, no third-party dependencies.
 
-Entropy model (dice-to-seed is a local convention of this tool, not part of BIP85):
+Entropy model (dice-to-root-key follows iancoleman/bip39 v0.5.6 "24 Words" hash mode;
+this front-end convention is not part of BIP85 itself):
     Raw entropy    = raw 6-sided dice result string entered by the user (digits 1..6), entropy space 6^N
-    Master seed    = SHA256(b"bip85/" + dice_string)          (domain-separated hash)
-    Master key     = HMAC-SHA512(key=b"Bitcoin seed", msg=master_seed) -> BIP32 master key + chain code
-    The hash makes the variable-length dice string a fixed-size seed; it does not add entropy.
+    Clean dice     = dice_string with '6' mapped to '0' (base-6 symbols 0..5)
+    Base entropy   = SHA256(clean_dice.encode("ascii"))       -> 32 bytes
+    Base mnemonic  = 24-word English BIP39 mnemonic (internal, not displayed by the CLI)
+    BIP39 seed     = PBKDF2-HMAC-SHA512(NFKD(base_mnemonic), b"mnemonic", 2048, 64)
+    Master key     = HMAC-SHA512(key=b"Bitcoin seed", msg=BIP39 seed) -> BIP32 master key + chain code
+    The hash and PBKDF2 make the dice string a fixed-size seed; they do not add entropy.
     The entropy estimate assumes every roll is fair and independent.
 
 BIP85 derivation (per spec):
@@ -32,11 +36,13 @@ import hmac
 import math
 import os
 import sys
+import unicodedata
 
 # ======================== Constants ========================
 PURPOSE = 83696968                      # ASCII "SEED"
 HMAC_KEY = b"bip-entropy-from-k"       # BIP85 HMAC key
-SEED_PREFIX = b"bip85/"                # Domain prefix for dice entropy -> master seed
+PBKDF2_ROUNDS = 2048                    # BIP39 standard seed iteration count
+BIP39_SALT = b"mnemonic"                # BIP39 seed salt prefix (empty passphrase)
 WORDLIST_FILE = "english.txt"
 WORDLIST_SHA256 = "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda"
 MIN_DICE_ENTROPY_BITS = 256
@@ -140,9 +146,27 @@ def parse_dice(text):
     return text
 
 
-def master_from_dice(dice):
-    # Prefixing separates this local dice-to-seed convention from other uses of SHA-256.
-    seed = sha256(SEED_PREFIX + dice.encode("ascii"))
+def dice_to_base_entropy(dice):
+    # iancoleman/bip39's 'dice' entropy type maps 6 -> 0 (base-6 symbols 0..5),
+    # and its '24 Words' (hash) mode takes SHA-256 of that ASCII clean string.
+    return sha256(dice.replace("6", "0").encode("ascii"))
+
+
+def dice_to_bip39_mnemonic(dice, wl):
+    # Internal standard 24-word BIP39 base mnemonic; deliberately not displayed.
+    return entropy_to_mn(dice_to_base_entropy(dice), wl)
+
+
+def mnemonic_to_seed(mnemonic, passphrase=""):
+    # BIP39 seed: NFKD-normalized mnemonic as password, "mnemonic" + passphrase
+    # as salt, 2048 PBKDF2-HMAC-SHA512 rounds, 64-byte output.
+    m = unicodedata.normalize("NFKD", " ".join(mnemonic.split()))
+    salt = BIP39_SALT + unicodedata.normalize("NFKD", passphrase).encode("utf-8")
+    return hashlib.pbkdf2_hmac("sha512", m.encode("utf-8"), salt, PBKDF2_ROUNDS, 64)
+
+
+def master_from_mnemonic(mnemonic, passphrase=""):
+    seed = mnemonic_to_seed(mnemonic, passphrase)
     # BIP32 master generation: I = HMAC-SHA512("Bitcoin seed", seed),
     # with IL the private scalar and IR the initial chain code.
     I = hmac512(b"Bitcoin seed", seed)
@@ -150,6 +174,10 @@ def master_from_dice(dice):
     if k == 0 or k >= N:
         raise B85Error("Invalid master private key")
     return k, I[32:]
+
+
+def master_from_dice(dice):
+    return master_from_mnemonic(dice_to_bip39_mnemonic(dice, load_wordlist()))
 
 
 # ======================== Derivation path validation ========================
@@ -390,7 +418,7 @@ def main():
 
 
 def _self_test():
-    """Verify the supported BIP85 outputs against published test vectors."""
+    """Verify the dice-to-root-key chain and BIP85 outputs against published vectors."""
     alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
     def _b58decode(s):
@@ -419,7 +447,38 @@ def _self_test():
             raise B85Error(f"Self-test failed: {name}\n  got:  {got}\n  want: {want}")
         print(f"  OK  {name}")
 
-    # BIP39 12/24-word mnemonics
+    # iancoleman/bip39 published test vector: mnemonic -> BIP39 seed -> BIP32 root
+    # key. This is also the master key used by the BIP85 specification vectors.
+    iancoleman_mnemonic = (
+        "install scatter logic circle pencil average fall shoe quantum disease suspect usage"
+    )
+    expect(
+        "iancoleman BIP39 seed -> BIP32 root key",
+        master_from_mnemonic(iancoleman_mnemonic),
+        (k, c),
+    )
+
+    # Synthetic test-only dice vector cross-checked against iancoleman/bip39 v0.5.6
+    # (Dice entropy type, 24 Words hash mode, PBKDF2 2048 rounds, empty passphrase).
+    # Never use these rolls for real secrets.
+    test_dice = "123456" * 16 + "1234"
+    expected_base_mnemonic = (
+        "spray strong mask pelican kite business fringe cigar erode goat ride tiny "
+        "leave daring rural portion bring mad frost mixture peasant conduct concert effort"
+    )
+    expect(
+        "iancoleman dice -> base mnemonic",
+        dice_to_bip39_mnemonic(test_dice, wl),
+        expected_base_mnemonic,
+    )
+    expect(
+        "iancoleman BIP39 seed",
+        mnemonic_to_seed(expected_base_mnemonic).hex(),
+        "5a271b916f117895aa2943981bf6931e26418de903a550a5450002b1fc8a11046527"
+        "c9e4324c38e9040f27b3dba59259832c67f45b208f7c9e0bf755ee47b38d",
+    )
+
+    # BIP39 12/24-word mnemonics (published BIP85 vectors from the same root key)
     ent = bip85_derive(k, c, [83696968, 39, 0, 12, 0])
     expect("BIP39 12 words", entropy_to_mn(ent[:16], wl),
            "girl mad pet galaxy egg matter matrix prison refuse sense ordinary nose")
@@ -433,7 +492,7 @@ def _self_test():
     ent = bip85_derive(k, c, [83696968, 707785, 12, 0])
     expect("Base85 password", compute(707785, [12], ent), "_s`{TW89)i4`")
 
-    print("\nAll supported BIP85 output checks passed.")
+    print("\nAll dice-to-root-key and BIP85 output checks passed.")
 
 
 def _parse_args(argv=None):
@@ -443,7 +502,7 @@ def _parse_args(argv=None):
     parser.add_argument(
         "--self-test",
         action="store_true",
-        help="verify the supported BIP85 output test vectors and exit",
+        help="verify the dice-to-root-key and BIP85 output test vectors and exit",
     )
     parser.add_argument(
         "command",

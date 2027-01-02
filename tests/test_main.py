@@ -35,6 +35,14 @@ class WordlistIntegrityTests(unittest.TestCase):
             with mock.patch.object(main, "_wordlist_path", return_value=str(path)):
                 self.assertEqual(len(main.load_wordlist()), 2048)
 
+    def test_master_from_dice_requires_valid_wordlist(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / main.WORDLIST_FILE
+            path.write_text("modified\n" * 2048, encoding="utf-8")
+            with mock.patch.object(main, "_wordlist_path", return_value=str(path)):
+                with self.assertRaisesRegex(main.B85Error, "SHA-256 integrity check"):
+                    main.master_from_dice("1" * main.MIN_DICE_ROLLS)
+
 
 class DiceParsingTests(unittest.TestCase):
     def test_parse_dice_requires_at_least_256_bits_of_estimated_entropy(self):
@@ -51,6 +59,52 @@ class DiceParsingTests(unittest.TestCase):
                       "0", "7", "1230", "1237"):
             with self.subTest(value=value), self.assertRaises(main.B85Error):
                 main.parse_dice(value)
+
+
+class IancolemanParityTests(unittest.TestCase):
+    # Predictable test-only input; never use it to create real secrets.
+    TEST_DICE = "123456" * 16 + "1234"
+    # Cross-checked against iancoleman/bip39 v0.5.6 (Dice entropy type,
+    # 24 Words hash mode, PBKDF2 2048 rounds, empty BIP39 passphrase).
+    EXPECTED_BASE_MNEMONIC = (
+        "spray strong mask pelican kite business fringe cigar erode goat ride tiny "
+        "leave daring rural portion bring mad frost mixture peasant conduct concert effort"
+    )
+
+    def test_dice_to_base_entropy_maps_six_to_zero_before_sha256(self):
+        self.assertEqual(
+            main.dice_to_base_entropy(self.TEST_DICE),
+            main.sha256(self.TEST_DICE.replace("6", "0").encode("ascii")),
+        )
+
+    def test_iancoleman_24_word_hash_mode_vectors(self):
+        wl = main.load_wordlist()
+        self.assertEqual(
+            main.dice_to_bip39_mnemonic(self.TEST_DICE, wl),
+            self.EXPECTED_BASE_MNEMONIC,
+        )
+        self.assertEqual(
+            main.mnemonic_to_seed(self.EXPECTED_BASE_MNEMONIC).hex(),
+            "5a271b916f117895aa2943981bf6931e26418de903a550a5450002b1fc8a11046527"
+            "c9e4324c38e9040f27b3dba59259832c67f45b208f7c9e0bf755ee47b38d",
+        )
+        self.assertEqual(
+            main.master_from_dice(self.TEST_DICE),
+            main.master_from_mnemonic(self.EXPECTED_BASE_MNEMONIC),
+        )
+
+    def test_iancoleman_published_bip39_to_bip85_seed(self):
+        # Public test vector from iancoleman/bip39 tests/spec/tests.js (also the
+        # master mnemonic for the BIP85 specification test root key).
+        phrase = (
+            "install scatter logic circle pencil average fall shoe quantum disease "
+            "suspect usage"
+        )
+        self.assertEqual(
+            main.mnemonic_to_seed(phrase).hex(),
+            "37483472a6af7fd107fb5f5aaaa7bddc89690353369229771c32812f711207c87398a"
+            "8d44cfc763a8185ff346272e8f1455170decae712598f5990c1207d2f88",
+        )
 
 
 class PathValidationTests(unittest.TestCase):
@@ -100,16 +154,15 @@ class EndToEndCompatibilityTests(unittest.TestCase):
     GOLDEN_VECTORS = (
         (
             "m/83696968'/39'/0'/12'/0'",
-            "exchange coast boy strong corn stairs vendor tape good local tree rescue",
+            "act call right bottom stool sudden actress become unlock drum captain follow",
         ),
         (
             "m/83696968'/39'/0'/24'/0'",
-            "mother law better wall lecture deer vote manual rally repeat patch detail "
-            "key mirror cheap prepare paddle attitude blood autumn destroy phone "
-            "picture output",
+            "thumb winter assist betray priority catch embark soul deposit dust rule "
+            "attend solution hundred corn bus dinner gate cool zebra when cereal park dinner",
         ),
-        ("m/83696968'/707764'/20'/0'", "+cmXp6twhv80Xk0kQoYk"),
-        ("m/83696968'/707785'/10'/0'", "+dbm>2s+cH"),
+        ("m/83696968'/707764'/20'/0'", "OS3IAdnQvEmB+Hd7G9MN"),
+        ("m/83696968'/707785'/10'/0'", "zw8v(+z%Fp"),
     )
 
     def test_dice_to_output_vectors_preserve_compatibility(self):
@@ -180,6 +233,14 @@ class SecretDisplayTests(unittest.TestCase):
         ]
         self.assertTrue(all(starts == column_starts[0] for starts in column_starts))
         self.assertLessEqual(max(map(len, rows)), 68)
+
+    def test_cli_never_displays_internal_base_mnemonic(self):
+        dice = "1" * main.MIN_DICE_ROLLS
+        base_mnemonic = main.dice_to_bip39_mnemonic(dice, main.load_wordlist())
+        output = self._run_cli()
+        self.assertNotIn(base_mnemonic, output)
+        self.assertIn("DICE LOADED", output)
+        self.assertIn("GENERATED SECRET", output)
 
     def test_cli_compactly_displays_password_path_and_value(self):
         output = self._run_cli(path="m/83696968'/707785'/10'/0'")
